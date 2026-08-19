@@ -1,7 +1,7 @@
 ---
 title: "The Workbook Data Model: Sheets, Blocks, and Fields"
 sidebarTitle: "Data Model"
-description: "Sheet Generator uses a hierarchical Workbook → Sheet → Block model. Learn how workbooks, sheets, table blocks, and list blocks map to TypeScript classes."
+description: "Learn how Sheet Generator's Workbook → Sheet → Block hierarchy maps to TypeScript classes, with interface definitions and naming conventions."
 ---
 
 Sheet Generator organizes all data around a four-level hierarchy: a **Workbook** contains one or more **Sheets**, each Sheet contains one or more **Blocks**, and each Block holds either tabular rows or key-value list items. This hierarchy maps directly to what you see in a spreadsheet — a file (workbook) with multiple tabs (sheets), each tab containing one or more distinct data regions (blocks). Understanding this model is the foundation for reading both the JSON input format and the TypeScript classes that the generator produces.

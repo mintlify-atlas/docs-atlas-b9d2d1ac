@@ -1,5 +1,5 @@
 ---
-title: "excel-to-schema CLI Command Reference"
+title: "excel-to-schema – Convert Excel Files to JSON Schema"
 sidebarTitle: "excel-to-schema"
 description: "excel-to-schema (alias: e2s) converts .xlsx or .xls Excel files into JSON Schema. Accepts a single file or a directory. Flags: --input, --output."
 ---
@@ -8,7 +8,7 @@ The `excel-to-schema` command reads one or more Excel workbooks (`.xlsx` or `.xl
 
 ## Synopsis
 
-```
+```bash
 excel-to-schema --input <path> --output <path>
 e2s --input <path> --output <path>
 ```
@@ -35,7 +35,7 @@ e2s --input <path> --output <path>
 
 For each input file `<name>.xlsx` (or `<name>.xls`), the command writes a corresponding `<name>.schema.json` to the output directory. When processing a directory, the subdirectory structure of the input is mirrored inside the output directory so that relative paths are preserved.
 
-```
+```text
 data/
   employees.xlsx          →  schemas/employees.schema.json
   finance/payroll.xlsx    →  schemas/finance/payroll.schema.json

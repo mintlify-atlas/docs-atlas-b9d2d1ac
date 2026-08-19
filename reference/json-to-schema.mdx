@@ -1,14 +1,14 @@
 ---
-title: "json-to-schema CLI Command Reference"
+title: "json-to-schema – Convert JSON Files to JSON Schema"
 sidebarTitle: "json-to-schema"
-description: "json-to-schema (alias: j2s) converts JSON workbook data into a JSON Schema with type inference. Accepts a single .json file or a directory. Flags: --input, --output."
+description: "json-to-schema (alias: j2s) converts JSON workbook data into JSON Schema files. Accepts a .json file or a directory. Required flags: --input, --output."
 ---
 
 The `json-to-schema` command reads one or more JSON files that represent Workbook objects and generates a corresponding JSON Schema file for each one. Types are inferred automatically from the data values: all rows in a column are scanned for table blocks, and the first occurrence of each key is used for list blocks. Blocks that are identical across multiple sheets are deduplicated into a top-level `definitions` section and referenced via `$ref`. Use the produced `.schema.json` files as input to [`schema-to-objects`](/reference/schema-to-objects) to generate typed TypeScript classes.
 
 ## Synopsis
 
-```
+```bash
 json-to-schema --input <path> --output <path>
 j2s --input <path> --output <path>
 ```
@@ -35,7 +35,7 @@ j2s --input <path> --output <path>
 
 For each input file `<name>.json`, the command writes `<name>.schema.json` to the output directory. When processing a directory, the subdirectory structure of the input is mirrored inside the output directory.
 
-```
+```text
 data/
   inventory.json    →  schemas/inventory.schema.json
   hr/staff.json     →  schemas/hr/staff.schema.json

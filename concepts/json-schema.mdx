@@ -1,7 +1,7 @@
 ---
 title: "JSON Schema as the Intermediate Representation"
 sidebarTitle: "JSON Schema"
-description: "Sheet Generator uses JSON Schema draft-07 as an intermediate format between your data definitions and generated TypeScript. Understand the schema structure and $ref deduplication."
+description: "Sheet Generator uses JSON Schema draft-07 as an intermediate format. Learn the schema structure, field validation keywords, and block deduplication."
 ---
 
 Rather than generating TypeScript classes directly from a spreadsheet in a single pass, Sheet Generator uses **JSON Schema draft-07** as a stable, human-readable intermediate representation. This design separates two concerns: (1) inferring structure and types from your data source, and (2) producing code from a well-defined contract. The schema file is a first-class artifact — you can inspect it, commit it to version control, and hand-edit it to adjust types or constraints before running `schema-to-objects`. The schema is written to `<inputBasename>.schema.json` alongside your input file.
@@ -61,6 +61,7 @@ The following schema corresponds to the `employees` workbook from the [Data Mode
                             { "type": "string", "enum": ["name"] },
                             { "type": "string", "enum": ["salary"] }
                           ],
+                          "additionalItems": false,
                           "minItems": 3,
                           "maxItems": 3
                         },
@@ -72,7 +73,10 @@ The following schema corresponds to the `employees` workbook from the [Data Mode
                               { "type": "string" },
                               { "type": "string" },
                               { "type": "number" }
-                            ]
+                            ],
+                            "additionalItems": false,
+                            "minItems": 3,
+                            "maxItems": 3
                           }
                         }
                       },
@@ -93,7 +97,7 @@ The following schema corresponds to the `employees` workbook from the [Data Mode
 ```
 
 <Tip>
-  The `header` array uses a tuple schema with `minItems` and `maxItems` equal to the column count. This means the schema validator will reject a document that has the wrong number of columns — not just wrong types.
+  The `header` array uses a tuple schema with `minItems`, `maxItems`, and `additionalItems: false` all equal to the column count. This means the schema validator will reject a document that has the wrong number of columns — not just wrong types. The same constraints are applied to each `rows.items` tuple.
 </Tip>
 
 ## Field Validation in Excel-Sourced Schemas
@@ -102,7 +106,7 @@ When you run `excel-to-schema` on a spreadsheet that includes a validation confi
 
 | Spreadsheet column | JSON Schema keyword     | Notes                                         |
 |--------------------|-------------------------|-----------------------------------------------|
-| `null_allowed`     | `type: ["string", "null"]` | Appends `"null"` to the type array            |
+| `null_allowed`     | `type`                  | When set to `"No"`, emits a single type (e.g. `"string"`); any other value (including `"Yes"` or blank) emits an array type (e.g. `["string", "null"]`) |
 | `type`             | `type`                  | Maps to `string`, `number`, `boolean`, etc.   |
 | `minimum`          | `minimum`               | Numeric lower bound                           |
 | `maximum`          | `maximum`               | Numeric upper bound                           |
@@ -154,6 +158,7 @@ When the same block structure appears in more than one sheet (for example, an `a
             { "type": "string", "enum": ["city"] },
             { "type": "string", "enum": ["postal_code"] }
           ],
+          "additionalItems": false,
           "minItems": 3,
           "maxItems": 3
         },
@@ -165,7 +170,10 @@ When the same block structure appears in more than one sheet (for example, an `a
               { "type": "string" },
               { "type": "string" },
               { "type": "string" }
-            ]
+            ],
+            "additionalItems": false,
+            "minItems": 3,
+            "maxItems": 3
           }
         }
       },

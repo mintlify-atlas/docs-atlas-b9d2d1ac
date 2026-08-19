@@ -1,7 +1,7 @@
 ---
-title: "Data Model TypeScript Interfaces Reference"
+title: "Workbook, Sheet, Block, and JsonSchema Interface Types"
 sidebarTitle: "Interfaces"
-description: "Workbook, Sheet, Block, and JsonSchema are the core TypeScript interfaces exported by @org-quicko/sheet-generator. Use them when working with the programmatic API."
+description: "Workbook, Sheet, Block, and JsonSchema are the TypeScript interfaces from @org-quicko/sheet-generator. Use them when building with the programmatic API."
 ---
 
 `Workbook`, `Sheet`, `Block`, and `JsonSchema` are the four core TypeScript interfaces exported by `@org-quicko/sheet-generator`. They define the input and output shapes for the programmatic API — `Workbook` is the input to `JsonToSchemaGeneratorUtil.generate()`, `JsonSchema` is both the return type of the schema-generation utilities and the input to `ObjectGeneratorUtil.generate()`, and `Sheet` and `Block` compose the `Workbook` hierarchy.
@@ -11,8 +11,6 @@ description: "Workbook, Sheet, Block, and JsonSchema are the core TypeScript int
 The top-level data container. Each workbook has a name, an entity marker, and one or more sheets.
 
 ```typescript
-import { Sheet } from './Sheet';
-
 export interface Workbook {
     name: string;
     '@entity': string;
@@ -31,8 +29,6 @@ export interface Workbook {
 A named group of blocks within a workbook.
 
 ```typescript
-import { Block } from './Block';
-
 export interface Sheet {
     name: string;
     '@entity': string;
@@ -51,8 +47,6 @@ export interface Sheet {
 A single data block within a sheet. Blocks come in two forms — `table` (columnar, row-based data) and `list` (key-value items) — distinguished by the `'@entity'` property.
 
 ```typescript
-import { JSONArray } from '@org-quicko/core';
-
 export interface Block {
     name: string;
     '@entity': string;
@@ -76,7 +70,7 @@ export interface Block {
 
 ## `JsonSchema`
 
-A minimal representation of a JSON Schema node. Used as the parameter type for `ObjectGeneratorUtil.generate()` and as an internal type throughout the sub-generators.
+A minimal representation of a JSON Schema node. Used as the parameter type for `ObjectGeneratorUtil.generate()` and as an internal type throughout the code generation pipeline.
 
 ```typescript
 export interface JsonSchema {
@@ -96,7 +90,7 @@ export interface JsonSchema {
 | Property | Type | Description |
 |---|---|---|
 | `$schema` | `string` | JSON Schema dialect URI. The generators emit `"http://json-schema.org/draft-07/schema#"` at the root. |
-| `$ref` | `string` | A local JSON Pointer reference of the form `#/definitions/<key>`. Resolved by `SchemaRefResolverUtil.resolveIfRef()`. |
+| `$ref` | `string` | A local JSON Pointer reference of the form `#/definitions/<key>`. Used internally to represent deduplicated block schemas. |
 | `type` | `string` | JSON Schema primitive type (`"object"`, `"array"`, `"string"`, `"number"`, `"boolean"`, `"null"`). |
 | `properties` | `{ [key: string]: any }` | Child schema nodes keyed by property name. |
 | `required` | `string[]` | List of required property names. |

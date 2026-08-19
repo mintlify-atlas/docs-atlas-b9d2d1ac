@@ -1,10 +1,10 @@
 ---
-title: "Programmatic API Overview for Sheet Generator"
+title: "Sheet Generator Programmatic API Reference Overview"
 sidebarTitle: "API Overview"
-description: "Import Sheet Generator utilities directly into your TypeScript build scripts. All three pipeline stages — Excel→Schema, JSON→Schema, Schema→Objects — have programmatic equivalents."
+description: "Use Sheet Generator utilities in TypeScript build scripts. Excel→Schema, JSON→Schema, and Schema→Objects all expose a programmatic API for automation."
 ---
 
-The `@org-quicko/sheet-generator` package exposes its entire internals through a single `index.ts` barrel that re-exports every command, bean interface, and utility class. This means you can drive the full generation pipeline — reading Excel files, converting JSON data, and emitting typed TypeScript classes — from any Node.js build script, custom generator, or CI pipeline without ever invoking the CLI.
+The `@org-quicko/sheet-generator` package exposes its pipeline through a single `index.ts` barrel that re-exports every command, bean interface, and utility class. You can drive the full generation pipeline — reading Excel files, converting JSON data, and emitting typed TypeScript classes — from any Node.js build script, custom generator, or CI pipeline without ever invoking the CLI.
 
 ## Installation
 
@@ -14,25 +14,26 @@ npm install @org-quicko/sheet-generator
 
 ## Main Exports
 
-All utilities are available as named exports from the package root:
+Three utility classes and four data-model interfaces are available as named exports from the package root:
 
 ```typescript
 import {
   ExcelToSchemaGeneratorUtil,
   JsonToSchemaGeneratorUtil,
   ObjectGeneratorUtil,
-  GeneratorUtil,
-  FileUtil,
-  SchemaRefResolverUtil,
-  WorkbookGeneratorUtil,
-  SheetGeneratorUtil,
-  TableGeneratorUtil,
-  ListGeneratorUtil,
-  MixinGeneratorUtil,
 } from '@org-quicko/sheet-generator';
 ```
 
-The bean interfaces (`Workbook`, `Sheet`, `Block`, `JsonSchema`) are also re-exported and can be imported with `import type` for type-only usage.
+The bean interfaces (`Workbook`, `Sheet`, `Block`, `JsonSchema`) are also re-exported and can be imported with `import type` for type-only usage:
+
+```typescript
+import type {
+  Workbook,
+  Sheet,
+  Block,
+  JsonSchema,
+} from '@org-quicko/sheet-generator';
+```
 
 ## Detailed References
 
@@ -56,7 +57,7 @@ The bean interfaces (`Workbook`, `Sheet`, `Block`, `JsonSchema`) are also re-exp
     icon="code"
     href="/reference/object-generator-util"
   >
-    Turn a JSON Schema into a full set of typed TypeScript classes — Workbook, Sheet, Table, List, Row, and Mixin files.
+    Turn a JSON Schema into a full set of typed TypeScript classes — Workbook, Sheet, Table, List, and Mixin files.
   </Card>
   <Card
     title="Data Model Interfaces"
@@ -75,14 +76,13 @@ The snippet below shows how to chain all three pipeline stages programmatically 
 import {
   ExcelToSchemaGeneratorUtil,
   ObjectGeneratorUtil,
-  FileUtil,
 } from '@org-quicko/sheet-generator';
 import * as fs from 'fs';
 
 // Stage 1: Excel → JSON Schema
 const schema = ExcelToSchemaGeneratorUtil.generate('./data/employees.xlsx');
 
-// Stage 2: Write schema to disk (use fs or FileUtil)
+// Stage 2: Write schema to disk
 fs.writeFileSync('./schemas/employees.schema.json', JSON.stringify(schema, null, 2));
 
 // Stage 3: JSON Schema → TypeScript classes
@@ -90,7 +90,3 @@ ObjectGeneratorUtil.generate(schema, './src/generated');
 ```
 
 After running this script, `./src/generated` will contain subdirectories for `workbook/`, `sheets/`, `tables/`, `lists/`, and `mixins/`, each populated with fully typed TypeScript source files, along with a root `index.ts` that re-exports everything.
-
-<Note>
-  `WorkbookGeneratorUtil`, `SheetGeneratorUtil`, `TableGeneratorUtil`, `ListGeneratorUtil`, and `MixinGeneratorUtil` are lower-level utilities called internally by `ObjectGeneratorUtil`. Most users only need `ObjectGeneratorUtil.generate()`. The sub-generators are exported for advanced scenarios where you need fine-grained control over which files are written or how class names are resolved.
-</Note>

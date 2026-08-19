@@ -1,7 +1,7 @@
 ---
-title: "Generate JSON Schema from JSON Workbook Data"
+title: "Generate a JSON Schema from a JSON Workbook Object"
 sidebarTitle: "JSON Workflow"
-description: "Use json-to-schema to convert an existing JSON workbook object into a JSON Schema, with automatic type inference for table columns and list item properties."
+description: "Use json-to-schema to convert a JSON workbook object into a JSON Schema, with automatic type inference for table columns and list item properties."
 ---
 
 The `json-to-schema` command (alias `j2s`) offers a code-first path to schema generation. If you already have your data in the Sheet Generator workbook JSON format — or if you prefer to define data structures in JSON rather than in a spreadsheet — this command converts that workbook object directly into a JSON Schema file. The output is identical in structure to what `excel-to-schema` produces, making it a drop-in for the next step in the pipeline: `schema-to-objects`.
@@ -93,7 +93,7 @@ For each column, the generator scans every row value and collects the unique Jav
 
 ### List blocks
 
-For list blocks the generator reads the first entry's value for each key to determine its type. Because each item in a list block is a single-key object, the key becomes the property name and the inferred type of the value becomes the property schema.
+For list blocks the generator iterates every item in the `items` array. Each item is expected to be a single-key object; the generator takes the first (and typically only) key-value pair from each item, uses the key as the property name in the generated schema, and infers the property type from the JavaScript type of the value.
 
 ## Running the command
 

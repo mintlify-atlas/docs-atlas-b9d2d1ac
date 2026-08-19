@@ -1,5 +1,5 @@
 ---
-title: "JsonToSchemaGeneratorUtil API Reference"
+title: "JsonToSchemaGeneratorUtil — JSON to Schema API Reference"
 sidebarTitle: "JsonToSchemaGeneratorUtil"
 description: "JsonToSchemaGeneratorUtil.generate() accepts a Workbook object and returns a JSON Schema with inferred column types and automatic block deduplication."
 ---
@@ -60,13 +60,15 @@ For `list` blocks, the type of each property is inferred from the first item's v
 
 ## Block Deduplication
 
-After building the schema, `generate()` compares all block schemas across all sheets by their canonical JSON string. Any block whose schema appears more than once is:
+After building the schema, `generate()` compares all block schemas across all sheets using plain `JSON.stringify`. Any block whose serialized schema string appears more than once is:
 
-1. Assigned a definition key of the form `<blockName>_<hash>` (where `<hash>` is a numeric checksum of the canonical JSON).
+1. Assigned a definition key of the form `<blockName>_<hash>` (where `<hash>` is a numeric checksum of the serialized JSON string).
 2. Added to the top-level `definitions` map under that key.
 3. Replaced at every occurrence site with `{ "$ref": "#/definitions/<blockName>_<hash>" }`.
 
-This is the same deduplication approach used by `ExcelToSchemaGeneratorUtil`, though the definition key format differs slightly (the Excel util uses only the block name; the JSON util appends a hash to guarantee uniqueness).
+<Note>
+  The deduplication key format differs between the two schema generators. `ExcelToSchemaGeneratorUtil` uses only the block name (e.g., `#/definitions/employee_table`) and sorts keys canonically before comparing. `JsonToSchemaGeneratorUtil` appends a hash suffix (e.g., `#/definitions/employee_table_12345`) and compares using plain `JSON.stringify`, so key ordering in the source object affects whether two schemas are considered equal.
+</Note>
 
 ## Example
 

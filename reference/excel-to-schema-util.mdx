@@ -1,5 +1,5 @@
 ---
-title: "ExcelToSchemaGeneratorUtil API Reference"
+title: "ExcelToSchemaGeneratorUtil — Excel to JSON Schema API"
 sidebarTitle: "ExcelToSchemaGeneratorUtil"
 description: "ExcelToSchemaGeneratorUtil.generate() reads an Excel file and returns a JSON Schema object. Parses _list and _table blocks with typed field constraints."
 ---
@@ -55,7 +55,7 @@ The internal model is converted into a JSON Schema hierarchy:
 
 ### 3. Deduplicate — Repeated Blocks → `$ref`
 
-After the schema is built, all block schemas across all sheets are compared using a canonical JSON representation (keys sorted recursively). Any block definition that appears more than once is moved into the top-level `definitions` map and replaced with a `$ref` pointer of the form `#/definitions/<blockName>`.
+After the schema is built, all block schemas across all sheets are compared using a canonical JSON representation (object keys sorted recursively via a depth-first traversal). Any block definition that appears more than once is moved into the top-level `definitions` map and replaced with a `$ref` pointer of the form `#/definitions/<blockName>`.
 
 ## Field Constraints
 

@@ -1,7 +1,7 @@
 ---
 title: "Understanding the Generated TypeScript Output Structure"
 sidebarTitle: "Generated Output"
-description: "schema-to-objects emits Workbook, Sheet, Table, List, Row, and Mixin classes. Learn the output directory layout, class hierarchy, and how decorators are applied."
+description: "schema-to-objects generates typed Workbook, Sheet, Table, List, Row, and Mixin classes. Learn the output directory layout and class decorator patterns."
 ---
 
 The `schema-to-objects` command reads a JSON Schema file and emits a fully-typed TypeScript package into the directory you specify. Every generated file extends a base class from `@org-quicko/sheet` and uses `class-transformer` decorators for serialization, `class-validator` decorators for runtime validation, and `reflect-metadata` for discriminated-union deserialization. A single `index.ts` re-exports every class so your application only needs one import path.
@@ -10,7 +10,7 @@ The `schema-to-objects` command reads a JSON Schema file and emits a fully-typed
 
 `schema-to-objects` creates the following directory tree under `<outputDir>`:
 
-```
+```text
 <outputDir>/
   index.ts                          # re-exports all generated classes
   workbook/
@@ -196,19 +196,19 @@ export class EmployeeRow extends Row {
         this[0] = employeeId;
     }
 
-    getName(): string | null {
-        return this[1] as string | null;
+    getName(): string {
+        return this[1] as string;
     }
 
-    setName(name: string | null): void {
+    setName(name: string): void {
         this[1] = name;
     }
 
-    getSalary(): number | null {
-        return this[2] as number | null;
+    getSalary(): number {
+        return this[2] as number;
     }
 
-    setSalary(salary: number | null): void {
+    setSalary(salary: number): void {
         this[2] = salary;
     }
 }

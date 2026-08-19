@@ -1,7 +1,7 @@
 ---
-title: "Generate JSON Schema from Excel Spreadsheets"
+title: "Generate a JSON Schema from Excel Spreadsheet Files"
 sidebarTitle: "Excel Workflow"
-description: "Use excel-to-schema to parse .xlsx or .xls files with _list and _table block conventions and produce a JSON Schema file ready for TypeScript class generation."
+description: "Use excel-to-schema to parse .xlsx or .xls files using _list and _table block conventions and output a JSON Schema ready for TypeScript code generation."
 ---
 
 The `excel-to-schema` command (alias `e2s`) reads an Excel workbook and converts its sheet layout into a JSON Schema file. Each sheet can contain one or more named blocks — identified by a `_table` or `_list` suffix in the block's header cell — and the generator parses every field definition row into a structured JSON Schema property. The resulting `.schema.json` file is the input for `schema-to-objects`, which then emits typed TypeScript classes.
