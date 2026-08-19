@@ -1,0 +1,108 @@
+---
+title: "schema-to-objects CLI Command Reference"
+sidebarTitle: "schema-to-objects"
+description: "schema-to-objects (alias: s2o) reads a JSON Schema and generates Workbook, Sheet, Table, List, and Row TypeScript classes. Flags: --input, --output."
+---
+
+The `schema-to-objects` command reads one or more `.schema.json` files produced by [`excel-to-schema`](/reference/excel-to-schema) or [`json-to-schema`](/reference/json-to-schema) and emits fully-typed TypeScript classes for every entity in the schema. For each workbook it generates a `Workbook` class; for each sheet a `Sheet` class; for each `_table` block a `Table` class and a `Row` class; for each `_list` block a `List` class. It also writes mixin classes that register metadata for runtime deserialization and an `index.ts` barrel file that re-exports everything.
+
+## Synopsis
+
+```
+schema-to-objects --input <path> --output <path>
+s2o --input <path> --output <path>
+```
+
+## Flags
+
+<ParamField query="-i, --input" type="string" required>
+  Path to a `.schema.json` file or a directory containing schema files. When a directory is provided, all `.json` files inside it are processed recursively.
+</ParamField>
+
+<ParamField query="-o, --output" type="string" required>
+  Path to the output directory for generated TypeScript files. The directory is created automatically (including any missing parent directories) if it does not already exist.
+</ParamField>
+
+<ParamField query="--version" type="boolean">
+  Print the version number (`1.0.0`) and exit.
+</ParamField>
+
+<ParamField query="--help" type="boolean">
+  Print usage information and exit.
+</ParamField>
+
+## Generated File Types
+
+For a given schema the following files are written under the output directory:
+
+- `workbook/<WorkbookName>Workbook.ts`
+- `sheets/<sheet-name>/<SheetName>Sheet.ts`
+- `tables/<block-name>/<BlockName>Table.ts`
+- `tables/<block-name>/<BlockName>Row.ts`
+- `lists/<block-name>/<BlockName>List.ts`
+- `mixins/WorkbookMixin.ts`
+- `mixins/SheetMixin.ts`
+- `mixins/TableMixin.ts`
+- `mixins/ListMixin.ts`
+- `mixins/RowMixin.ts`
+- `index.ts`
+
+Blocks that are shared across multiple sheets (i.e. deduplicated via `$ref` in the schema) are placed under a `common/` sub-directory inside `tables/` or `lists/`.
+
+## Naming Conventions
+
+Class names are derived from block, sheet, and workbook names using camel-case conversion and a type suffix:
+
+| Schema input | Generated class name(s) |
+|---|---|
+| block `employee_table` | `EmployeeTable` + `EmployeeRow` |
+| block `config_list` | `ConfigList` |
+| sheet `employees` | `EmployeesSheet` |
+| workbook name `my_workbook` | `MyWorkbookWorkbook` |
+
+## Dependencies
+
+Generated TypeScript files import from `@org-quicko/sheet`, `class-transformer`, `class-validator`, and `reflect-metadata`. Install these packages in your project before compiling the generated output:
+
+```bash
+npm install @org-quicko/sheet class-transformer class-validator reflect-metadata
+```
+
+## Examples
+
+<CodeGroup>
+
+```bash Single schema file
+schema-to-objects --input ./schemas/employees.schema.json --output ./src/generated
+```
+
+```bash Using alias and directory input
+s2o --input ./schemas --output ./src/generated
+```
+
+</CodeGroup>
+
+## Error Behavior
+
+- **Input path not found** — prints an error message to `stderr` and exits with code `1`.
+- **Invalid JSON in a schema file** — logs an error for that file and continues processing any remaining files. A failure on one file does not halt the overall run.
+
+## TypeScript Configuration
+
+<Tip>
+  The generated classes use TypeScript decorators and metadata reflection. Add the following options to your `tsconfig.json` to ensure they compile correctly:
+
+  ```json
+  {
+    "compilerOptions": {
+      "experimentalDecorators": true,
+      "emitDecoratorMetadata": true
+    }
+  }
+  ```
+</Tip>
+
+## Further Reading
+
+- [Generated output concepts](/concepts/generated-output) — understand the structure and purpose of every generated file.
+- [schema-to-objects guide](/guides/schema-to-objects) — end-to-end walkthrough with a complete example.

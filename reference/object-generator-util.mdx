@@ -1,0 +1,217 @@
+---
+title: "ObjectGeneratorUtil API Reference"
+sidebarTitle: "ObjectGeneratorUtil"
+description: "ObjectGeneratorUtil.generate() takes a JSON Schema and an output directory path and writes all Workbook, Sheet, Table, List, Row, and Mixin TypeScript files."
+---
+
+`ObjectGeneratorUtil` is the primary utility for the Schema → TypeScript stage of the pipeline. Given a JSON Schema produced by `ExcelToSchemaGeneratorUtil` or `JsonToSchemaGeneratorUtil` (or a hand-authored schema that follows the same structure), it writes a complete set of typed TypeScript class files to disk — one class per workbook, sheet, table, list, and row, plus abstract mixin classes for each entity type.
+
+## Import
+
+```typescript
+import { ObjectGeneratorUtil } from '@org-quicko/sheet-generator';
+```
+
+## Method
+
+### `generate(schema, outputDir)`
+
+Parses the schema, creates the output directory tree, delegates to the appropriate sub-generators for each entity type, and writes a root `index.ts` that re-exports everything.
+
+```typescript
+ObjectGeneratorUtil.generate(schema: JsonSchema, outputDir: string): void
+```
+
+<ParamField path="schema" type="JsonSchema" required>
+  A JSON Schema object produced by `ExcelToSchemaGeneratorUtil.generate()` or `JsonToSchemaGeneratorUtil.generate()`, or a hand-written schema that follows the same workbook/sheets/blocks structure. Must have a `properties.sheets` field of type `"array"` with an `items` property.
+</ParamField>
+
+<ParamField path="outputDir" type="string" required>
+  Path to the root output directory. The directory — and all required subdirectories — are created automatically if they do not exist. If the directory already exists its contents may be overwritten.
+</ParamField>
+
+**Returns:** `void`
+
+**Throws:**
+- `Error('Invalid JSON Schema: "sheets" definition not found or malformed.')` if `schema.properties.sheets` is absent, not of type `"array"`, or has no `items`.
+- `Error('Invalid JSON Schema: "blocks" definition not found or malformed.')` if any sheet schema's `blocks` property is missing or not an array.
+- `Error('Invalid JSON Schema: "blocks.items.oneOf" not found or not an array.')` if a sheet's block list cannot be resolved to an array.
+
+## Output Structure
+
+After a successful call, `outputDir` contains the following layout:
+
+```
+outputDir/
+├── index.ts                        ← re-exports all generated classes
+├── workbook/
+│   └── <WorkbookName>Workbook.ts
+├── sheets/
+│   └── <sheet-name>/
+│       └── <SheetName>Sheet.ts
+├── tables/
+│   ├── <block-name>/
+│   │   ├── <BlockName>Table.ts
+│   │   └── <BlockName>Row.ts
+│   └── common/                     ← blocks shared across sheets ($ref blocks)
+│       └── <block-name>/
+│           ├── <BlockName>Table.ts
+│           └── <BlockName>Row.ts
+├── lists/
+│   ├── <block-name>/
+│   │   └── <BlockName>List.ts
+│   └── common/
+│       └── <block-name>/
+│           └── <BlockName>List.ts
+└── mixins/
+    ├── WorkbookMixin.ts
+    ├── SheetMixin.ts
+    ├── TableMixin.ts
+    ├── ListMixin.ts
+    └── RowMixin.ts
+```
+
+Blocks that appear in the schema as `$ref` pointers (deduplicated blocks shared across multiple sheets) are placed under the `common/` subdirectory within `tables/` or `lists/`.
+
+## Example
+
+```typescript
+import { ExcelToSchemaGeneratorUtil, ObjectGeneratorUtil } from '@org-quicko/sheet-generator';
+
+const schema = ExcelToSchemaGeneratorUtil.generate('./employees.xlsx');
+ObjectGeneratorUtil.generate(schema, './src/generated');
+// Writes:
+//   src/generated/workbook/EmployeesWorkbook.ts
+//   src/generated/sheets/employees/EmployeesSheet.ts
+//   src/generated/tables/employee-table/EmployeeTable.ts
+//   src/generated/tables/employee-table/EmployeeRow.ts
+//   src/generated/mixins/WorkbookMixin.ts
+//   ...
+//   src/generated/index.ts
+```
+
+## Internal Delegates
+
+For scenarios requiring finer control — such as generating only a subset of files or integrating output into an existing directory tree — the sub-generators called by `ObjectGeneratorUtil` are also exported.
+
+### `WorkbookGeneratorUtil.generate()`
+
+Writes the workbook class file.
+
+```typescript
+WorkbookGeneratorUtil.generate(
+  schema: JsonSchema,
+  sheetSchemas: JsonSchema[],
+  workbookDir: string,
+  classNames: { workbook: string[] }
+): void
+```
+
+Generates a class that extends `Workbook` from `@org-quicko/sheet`, uses `class-transformer` discriminators to deserialize each sheet type, and exposes typed `add<Sheet>()` / `get<Sheet>()` accessor methods.
+
+### `SheetGeneratorUtil.generate()`
+
+Writes the sheet class file and delegates block generation to `TableGeneratorUtil` or `ListGeneratorUtil`.
+
+```typescript
+SheetGeneratorUtil.generate(
+  rootSchema: JsonSchema,
+  sheet: JsonSchema,
+  sheetsDir: string,
+  tablesDir: string,
+  listsDir: string,
+  classNames: { sheet: string[]; table: string[]; list: string[]; row: string[] }
+): void
+```
+
+Resolves any `$ref` on the sheet schema before processing. Generates a class extending `Sheet` from `@org-quicko/sheet` with typed `add<Block>()` / `get<Block>()` accessors for each block.
+
+### `TableGeneratorUtil.generate()`
+
+Writes a table class and its corresponding row class.
+
+```typescript
+TableGeneratorUtil.generate(
+  blockSchema: JsonSchema,
+  blockName: string,
+  tablesDir: string,
+  classNames: { table: string[]; row: string[] },
+  isCommon: boolean
+): void
+```
+
+The table class extends `Table` from `@org-quicko/sheet` and provides typed `getRow()`, `addRow()`, and `replaceRow()` methods. The row class extends `Row` and adds typed getter/setter pairs for each column, with types derived via `GeneratorUtil.getTypeScriptType()`.
+
+### `ListGeneratorUtil.generate()`
+
+Writes a list class with typed `add<Property>()` and `valueOf<Property>()` accessors.
+
+```typescript
+ListGeneratorUtil.generate(
+  blockSchema: JsonSchema,
+  blockName: string,
+  listsDir: string,
+  classNames: { list: string[] },
+  isCommon: boolean
+): void
+```
+
+The generated class extends `List` from `@org-quicko/sheet`.
+
+### `MixinGeneratorUtil.generate()`
+
+Writes all five mixin abstract classes (`WorkbookMixin`, `SheetMixin`, `TableMixin`, `ListMixin`, `RowMixin`) after all other files have been generated.
+
+```typescript
+MixinGeneratorUtil.generate(
+  mixinsDir: string,
+  classNames: { workbook: string[]; sheet: string[]; table: string[]; list: string[]; row: string[] },
+  commonBlocks: Set<string>
+): void
+```
+
+Each mixin is decorated with `@Reflect.metadata('@entity', ...)` and `@Reflect.metadata('subtypes', [...])` so that runtime reflection can enumerate all generated subclasses for a given entity type.
+
+## `SchemaRefResolverUtil`
+
+`SchemaRefResolverUtil` is the utility used internally throughout the sub-generators to follow `$ref` pointers within the schema. It is exported for advanced use cases — for example, when traversing a schema programmatically before passing it to `ObjectGeneratorUtil`.
+
+```typescript
+import { SchemaRefResolverUtil } from '@org-quicko/sheet-generator';
+
+const resolved = SchemaRefResolverUtil.resolveIfRef(node, rootSchema);
+```
+
+```typescript
+SchemaRefResolverUtil.resolveIfRef(
+  node: JsonSchema | null,
+  rootSchema: JsonSchema
+): JsonSchema | null
+```
+
+Recursively follows `$ref` pointers of the form `#/definitions/<key>` within `rootSchema` until a concrete schema node is reached. Returns `null` if `node` is `null`. Throws `Error` for non-local `$ref` formats.
+
+## `GeneratorUtil` Public Static Methods
+
+`GeneratorUtil` provides the string transformation and type-mapping helpers used by all sub-generators. These are exported and safe to use in custom code-generation extensions.
+
+| Method | Signature | Description |
+|---|---|---|
+| `capitalize` | `(str: string): string` | Uppercases the first character of `str` |
+| `toCamelCase` | `(str: string): string` | Converts a `snake_case` string to `camelCase` by splitting on `_` and capitalizing each subsequent word |
+| `toKebabCase` | `(str: string): string` | Converts `PascalCase`, `camelCase`, or `snake_case` to `kebab-case` |
+| `sanitizeName` | `(name: string, suffix: string): string` | Appends `suffix` to `name` unless already present; strips double-suffix if the name accidentally ends with `<suffix><suffix>` |
+| `getTypeScriptType` | `(type: unknown): string` | Maps a JSON Schema type string (or array of strings) to the corresponding TypeScript type; handles `integer`→`number`, `object`→`JSONObject`, `array`→`JSONArray`, `null`→`null`, and returns `"unknown"` for unrecognised types |
+| `getFirstEnum` | `(schema: JsonSchema, propertyName: string): string` | Returns the first value of `schema.properties[propertyName].enum`, or `"unknown_<propertyName>"` if absent |
+
+```typescript
+import { GeneratorUtil } from '@org-quicko/sheet-generator';
+
+GeneratorUtil.capitalize('employee_table');        // 'Employee_table'
+GeneratorUtil.toCamelCase('employee_table');       // 'employeeTable'
+GeneratorUtil.toKebabCase('EmployeeTable');        // 'employee-table'
+GeneratorUtil.sanitizeName('EmployeeTable', 'Table'); // 'EmployeeTable'
+GeneratorUtil.getTypeScriptType('number');         // 'number'
+GeneratorUtil.getTypeScriptType(['string', 'null']); // 'string | null'
+GeneratorUtil.getTypeScriptType('object');         // 'JSONObject'
+```

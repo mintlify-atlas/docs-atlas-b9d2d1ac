@@ -1,0 +1,146 @@
+---
+title: "Data Model TypeScript Interfaces Reference"
+sidebarTitle: "Interfaces"
+description: "Workbook, Sheet, Block, and JsonSchema are the core TypeScript interfaces exported by @org-quicko/sheet-generator. Use them when working with the programmatic API."
+---
+
+`Workbook`, `Sheet`, `Block`, and `JsonSchema` are the four core TypeScript interfaces exported by `@org-quicko/sheet-generator`. They define the input and output shapes for the programmatic API — `Workbook` is the input to `JsonToSchemaGeneratorUtil.generate()`, `JsonSchema` is both the return type of the schema-generation utilities and the input to `ObjectGeneratorUtil.generate()`, and `Sheet` and `Block` compose the `Workbook` hierarchy.
+
+## `Workbook`
+
+The top-level data container. Each workbook has a name, an entity marker, and one or more sheets.
+
+```typescript
+import { Sheet } from './Sheet';
+
+export interface Workbook {
+    name: string;
+    '@entity': string;
+    sheets: Sheet[];
+}
+```
+
+| Property | Type | Description |
+|---|---|---|
+| `name` | `string` | The workbook identifier. Becomes the `name` enum value in the generated JSON Schema. |
+| `'@entity'` | `string` | Should be `"workbook"`. Used to stamp the discriminator in the schema. |
+| `sheets` | `Sheet[]` | Ordered array of sheets. Must contain at least one entry when passed to `JsonToSchemaGeneratorUtil`. |
+
+## `Sheet`
+
+A named group of blocks within a workbook.
+
+```typescript
+import { Block } from './Block';
+
+export interface Sheet {
+    name: string;
+    '@entity': string;
+    blocks: Block[];
+}
+```
+
+| Property | Type | Description |
+|---|---|---|
+| `name` | `string` | The sheet identifier. Becomes the `name` enum value in the sheet's schema node. |
+| `'@entity'` | `string` | Should be `"sheet"`. |
+| `blocks` | `Block[]` | Array of blocks contained in this sheet. Must be non-empty when passed to `JsonToSchemaGeneratorUtil`. |
+
+## `Block`
+
+A single data block within a sheet. Blocks come in two forms — `table` (columnar, row-based data) and `list` (key-value items) — distinguished by the `'@entity'` property.
+
+```typescript
+import { JSONArray } from '@org-quicko/core';
+
+export interface Block {
+    name: string;
+    '@entity': string;
+    header?: string[];
+    rows?: JSONArray;
+    items?: JSONArray;
+}
+```
+
+| Property | Type | Required for | Description |
+|---|---|---|---|
+| `name` | `string` | Both | The block identifier. Becomes the `name` enum value in the block's schema node. Must end with `_table` or `_list` when used with `ExcelToSchemaGeneratorUtil`. |
+| `'@entity'` | `string` | Both | `"table"` for columnar blocks, `"list"` for key-value blocks. |
+| `header` | `string[]` | `table` blocks | Ordered column names. The length of `header` determines `minItems`/`maxItems` constraints on each row. |
+| `rows` | `JSONArray` | `table` blocks | Array of row arrays. Each inner array must have the same length as `header`. Column types are inferred from these values by `JsonToSchemaGeneratorUtil`. |
+| `items` | `JSONArray` | `list` blocks | Array of single-key objects (e.g., `[{ "status": "active" }, { "role": "admin" }]`). Each key becomes a property in the list's item schema. |
+
+<Note>
+  `JSONArray` is imported from `@org-quicko/core`. If you are constructing `Block.rows` or `Block.items` programmatically and do not have `@org-quicko/core` installed, you can cast from a standard nested array: `rows: [['val1', 'val2']] as any`. Install `@org-quicko/core` to get full type safety.
+</Note>
+
+## `JsonSchema`
+
+A minimal representation of a JSON Schema node. Used as the parameter type for `ObjectGeneratorUtil.generate()` and as an internal type throughout the sub-generators.
+
+```typescript
+export interface JsonSchema {
+    $schema?: string;
+    $ref?: string;
+    type?: string;
+    properties?: {
+        [key: string]: any;
+    };
+    required?: string[];
+    items?: any;
+    oneOf?: any[];
+    enum?: string[];
+}
+```
+
+| Property | Type | Description |
+|---|---|---|
+| `$schema` | `string` | JSON Schema dialect URI. The generators emit `"http://json-schema.org/draft-07/schema#"` at the root. |
+| `$ref` | `string` | A local JSON Pointer reference of the form `#/definitions/<key>`. Resolved by `SchemaRefResolverUtil.resolveIfRef()`. |
+| `type` | `string` | JSON Schema primitive type (`"object"`, `"array"`, `"string"`, `"number"`, `"boolean"`, `"null"`). |
+| `properties` | `{ [key: string]: any }` | Child schema nodes keyed by property name. |
+| `required` | `string[]` | List of required property names. |
+| `items` | `any` | Schema (or array of schemas) for array elements. |
+| `oneOf` | `any[]` | Array of mutually exclusive sub-schemas; used for sheet and block discriminators. |
+| `enum` | `string[]` | Set of allowed values; used to pin `name` and `'@entity'` to specific strings. |
+
+## Usage Example
+
+The snippet below constructs a complete workbook hierarchy using all four interfaces and passes it to `JsonToSchemaGeneratorUtil`:
+
+```typescript
+import type { Workbook, Sheet, Block } from '@org-quicko/sheet-generator';
+import { JsonToSchemaGeneratorUtil, ObjectGeneratorUtil } from '@org-quicko/sheet-generator';
+
+const block: Block = {
+    name: 'employee_table',
+    '@entity': 'table',
+    header: ['id', 'name', 'salary'],
+    rows: [
+        ['E001', 'Alice', 95000],
+        ['E002', 'Bob',   82000]
+    ] as any
+};
+
+const sheet: Sheet = {
+    name: 'Employees',
+    '@entity': 'sheet',
+    blocks: [block]
+};
+
+const workbook: Workbook = {
+    name: 'employees',
+    '@entity': 'workbook',
+    sheets: [sheet]
+};
+
+// Generate JSON Schema from the Workbook object
+const schema = JsonToSchemaGeneratorUtil.generate(workbook);
+
+// Generate TypeScript classes from the JSON Schema
+ObjectGeneratorUtil.generate(schema, './src/generated');
+```
+
+<Tip>
+  Use `import type` for `Workbook`, `Sheet`, `Block`, and `JsonSchema` in any file that only needs the type shapes at compile time and does not instantiate them. This avoids pulling in the full package at runtime in environments where tree-shaking is not available.
+</Tip>

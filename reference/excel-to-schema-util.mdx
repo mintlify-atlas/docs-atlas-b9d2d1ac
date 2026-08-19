@@ -1,0 +1,105 @@
+---
+title: "ExcelToSchemaGeneratorUtil API Reference"
+sidebarTitle: "ExcelToSchemaGeneratorUtil"
+description: "ExcelToSchemaGeneratorUtil.generate() reads an Excel file and returns a JSON Schema object. Parses _list and _table blocks with typed field constraints."
+---
+
+`ExcelToSchemaGeneratorUtil` reads an Excel workbook (`.xlsx` or `.xls`) and returns a JSON Schema draft-07 object that captures the workbook's structure: its sheets, the named blocks within each sheet, and the typed field constraints attached to each column. Blocks whose definitions are identical across sheets are automatically deduplicated into a top-level `definitions` section with `$ref` pointers.
+
+## Import
+
+```typescript
+import { ExcelToSchemaGeneratorUtil } from '@org-quicko/sheet-generator';
+```
+
+## Method
+
+### `generate(excelFilePath)`
+
+Reads the given Excel file, parses it into an internal model, builds the JSON Schema hierarchy, and returns the result as a plain JavaScript object.
+
+```typescript
+ExcelToSchemaGeneratorUtil.generate(excelFilePath: string): Record<string, any>
+```
+
+<ParamField path="excelFilePath" type="string" required>
+  Absolute or relative path to the `.xlsx` or `.xls` file to read. The file is opened using SheetJS (`xlsx`).
+</ParamField>
+
+**Returns:** `Record<string, any>` — A JSON Schema draft-07 object representing the workbook structure. The top-level object has `$schema`, `type`, `properties` (`name`, `@entity`, `sheets`), and `required` keys. Each sheet's blocks appear under `sheets.items.oneOf[*].properties.blocks.items.oneOf`.
+
+**Throws:** `Error` if the file path is invalid or if SheetJS cannot read the file (e.g., the file is missing, locked, or corrupt).
+
+## How It Works
+
+`generate()` runs three internal stages in sequence:
+
+### 1. Parse — Excel → Internal Model
+
+The file is read with SheetJS using `XLSX.readFile()`. Each worksheet is converted to an array of arrays via `XLSX.utils.sheet_to_json({ header: 1 })` and scanned row by row:
+
+- A row whose first cell ends with `_list` or `_table` marks the start of a new block.
+- The immediately following row is the **meta-header** row, which maps column indices to constraint names (`null_allowed`, `type`, `minimum`, `maximum`, `minLength`, `maxLength`, `pattern`, `enum`, `description`, `examples`).
+- Subsequent rows are field definitions. Scanning stops at a blank row or the start of the next block.
+
+The workbook name is derived from the file's base name (without extension) using `FileUtil.fileName()`.
+
+### 2. Build — Internal Model → JSON Schema
+
+The internal model is converted into a JSON Schema hierarchy:
+
+- **Workbook** → top-level object with `name`, `@entity`, and `sheets` (array with `oneOf` per sheet).
+- **Sheet** → object with `name`, `@entity`, and `blocks` (array with `oneOf` per block).
+- **Table block** → object with `name`, `@entity`, a fixed-length `header` array, and a `rows` array whose items are arrays constrained by per-column schemas.
+- **List block** → object with `name`, `@entity`, and an `items` array of objects, where each object property corresponds to a field.
+
+### 3. Deduplicate — Repeated Blocks → `$ref`
+
+After the schema is built, all block schemas across all sheets are compared using a canonical JSON representation (keys sorted recursively). Any block definition that appears more than once is moved into the top-level `definitions` map and replaced with a `$ref` pointer of the form `#/definitions/<blockName>`.
+
+## Field Constraints
+
+Each Excel field row is read according to the meta-header. The following constraint columns are recognized:
+
+| Column header | JSON Schema keyword | Notes |
+|---|---|---|
+| `null_allowed` | `type` | If `"No"`, the type is the declared type alone; otherwise `[type, "null"]` |
+| `type` | `type` | JSON Schema primitive type (`string`, `number`, etc.). Defaults to `"string"` if absent. |
+| `minimum` | `minimum` | Parsed as a float; ignored if not a valid number |
+| `maximum` | `maximum` | Parsed as a float; ignored if not a valid number |
+| `minLength` | `minLength` | Parsed as an integer |
+| `maxLength` | `maxLength` | Parsed as an integer |
+| `pattern` | `pattern` | Regular expression string |
+| `enum` | `enum` | Comma-separated values, split on `/\s*,\s*/` |
+| `description` | `description` | Free-text string |
+| `examples` | `examples` | Stored as a single-element array |
+
+## Example
+
+```typescript
+import { ExcelToSchemaGeneratorUtil } from '@org-quicko/sheet-generator';
+
+const schema = ExcelToSchemaGeneratorUtil.generate('./employees.xlsx');
+console.log(JSON.stringify(schema, null, 2));
+// {
+//   "$schema": "http://json-schema.org/draft-07/schema#",
+//   "type": "object",
+//   "properties": {
+//     "name": { "type": "string", "enum": ["employees"] },
+//     "@entity": { "type": "string", "enum": ["workbook"] },
+//     "sheets": {
+//       "type": "array",
+//       "items": {
+//         "oneOf": [ ... ]
+//       }
+//     }
+//   },
+//   "required": ["name", "@entity", "sheets"]
+// }
+```
+
+## Error Cases
+
+- Throws if `excelFilePath` is an empty string or a path that does not point to a readable file.
+- Throws if the file exists but cannot be parsed by SheetJS (e.g., wrong format, file corruption).
+- Does **not** throw if a sheet contains no recognized blocks — it simply produces a sheet schema with an empty `oneOf` array.

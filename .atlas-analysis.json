@@ -1,0 +1,101 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "Sheet Generator",
+  "projectDescription": "A command-line tool that generates typed TypeScript data models (Workbook, Sheet, Table, List, Row classes) from Excel spreadsheets or JSON data via JSON Schema as an intermediate representation.",
+  "theme": "luma",
+  "primaryColor": "#2563EB",
+  "lightColor": "#EFF6FF",
+  "darkColor": "#1E3A8A",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Concepts",
+            "pages": [
+              "concepts/data-model",
+              "concepts/json-schema",
+              "concepts/generated-output"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/excel-workflow",
+              "guides/json-workflow",
+              "guides/schema-to-objects",
+              "guides/using-generated-classes"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "CLI Commands",
+            "pages": [
+              "reference/excel-to-schema",
+              "reference/json-to-schema",
+              "reference/schema-to-objects"
+            ]
+          },
+          {
+            "group": "Programmatic API",
+            "pages": [
+              "reference/api-overview",
+              "reference/excel-to-schema-util",
+              "reference/json-to-schema-util",
+              "reference/object-generator-util",
+              "reference/data-model-interfaces"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Generate JSON Schema from Excel (.xlsx/.xls) files describing data models with block-based layout",
+    "Generate JSON Schema from existing JSON workbook data (table and list blocks)",
+    "Generate typed TypeScript classes (Workbook, Sheet, Table, List, Row) from JSON Schema",
+    "Supports both file and directory inputs — batch-processes multiple files at once",
+    "Automatic deduplication of repeated block definitions using JSON Schema $ref",
+    "Generates decorator-ready TypeScript classes using class-transformer and class-validator",
+    "Produces mixin abstract classes (WorkbookMixin, SheetMixin, TableMixin, ListMixin) for type discrimination",
+    "Three short command aliases: e2s, j2s, s2o"
+  ],
+  "publicApiSurface": [
+    "CLI: excel-to-schema (alias: e2s) --input <path> --output <path>",
+    "CLI: json-to-schema (alias: j2s) --input <path> --output <path>",
+    "CLI: schema-to-objects (alias: s2o) --input <path> --output <path>",
+    "ExcelToSchemaGeneratorUtil.generate(excelFilePath: string): Record<string, any>",
+    "JsonToSchemaGeneratorUtil.generate(data: Workbook): Record<string, any>",
+    "ObjectGeneratorUtil.generate(schema: JsonSchema, outputDir: string): void",
+    "WorkbookGeneratorUtil.generate(schema, sheetSchemas, workbookDir, classNames)",
+    "SheetGeneratorUtil.generate(rootSchema, sheet, sheetsDir, tablesDir, listsDir, classNames)",
+    "TableGeneratorUtil.generate(blockSchema, blockName, tablesDir, classNames, isCommon)",
+    "ListGeneratorUtil.generate(blockSchema, blockName, listsDir, classNames, isCommon)",
+    "MixinGeneratorUtil.generate(mixinsDir, classNames, commonBlocks)",
+    "SchemaRefResolverUtil.resolveIfRef(node: JsonSchema, rootSchema: JsonSchema): JsonSchema | null",
+    "GeneratorUtil.capitalize(str: string): string",
+    "GeneratorUtil.toCamelCase(str: string): string",
+    "GeneratorUtil.toKebabCase(str: string): string",
+    "GeneratorUtil.sanitizeName(name: string, suffix: string): string",
+    "GeneratorUtil.getTypeScriptType(type: unknown): string",
+    "GeneratorUtil.getFirstEnum(schema: JsonSchema, propertyName: string): string",
+    "FileUtil.write(filePath: string, content: string): void",
+    "FileUtil.mkdir(dirPath: string): void",
+    "FileUtil.getAllFiles(dirPath: string): string[]",
+    "FileUtil.fileName(filePath: string): string",
+    "Interfaces: Workbook, Sheet, Block, JsonSchema"
+  ]
+}

@@ -1,0 +1,192 @@
+---
+title: "Using Generated TypeScript Classes in Your Project"
+sidebarTitle: "Using Generated Classes"
+description: "Import generated Workbook, Sheet, Table, and List classes into your TypeScript project. Learn how to construct, populate, and serialize workbook data."
+---
+
+Once `schema-to-objects` has produced your TypeScript classes, you can import them directly into your project and use them to construct, populate, read, and serialize workbook data. Every generated class extends a base class from `@org-quicko/sheet`, so the full read/write API is available through typed wrappers — no casting or index juggling required.
+
+## Prerequisites
+
+Generated classes use `reflect-metadata` and TypeScript decorators. Before using them, ensure your setup is correct:
+
+<Steps>
+  <Step title="Install reflect-metadata">
+    ```bash
+    npm install reflect-metadata
+    ```
+  </Step>
+  <Step title="Update tsconfig.json">
+    Enable decorator support in your TypeScript configuration:
+
+    ```json
+    {
+      "compilerOptions": {
+        "experimentalDecorators": true,
+        "emitDecoratorMetadata": true
+      }
+    }
+    ```
+  </Step>
+  <Step title="Import reflect-metadata at your entry point">
+    Add the following import at the very top of your application entry file
+    (e.g. `src/index.ts`), before any other imports:
+
+    ```typescript
+    import 'reflect-metadata';
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  Omitting `import 'reflect-metadata'` or the `tsconfig` flags will cause
+  decorator metadata to be missing at runtime, which breaks discriminator-based
+  deserialization in the generated workbook and sheet classes.
+</Note>
+
+## Importing generated classes
+
+All generated classes are re-exported from the `index.ts` barrel file in your output directory:
+
+```typescript
+import {
+  EmployeesWorkbook,
+  EmployeesSheet,
+  EmployeeTable,
+  EmployeeRow,
+} from './src/generated';
+```
+
+You can import any subset of the generated classes — only what you need for a given module.
+
+## Working with a Workbook
+
+The generated workbook constructor pre-populates the `sheets` array with one instance of each sheet, so you do not need to create or push sheets manually. Use the typed `get<SheetName>()` method to retrieve them:
+
+```typescript
+const workbook = new EmployeesWorkbook();
+
+// The constructor already contains an EmployeesSheet instance.
+const sheet = workbook.getEmployees(); // returns EmployeesSheet
+```
+
+If you need to add a freshly constructed sheet (for example, after deserializing from JSON and reconstructing), use the typed `add<SheetName>()` method:
+
+```typescript
+const newSheet = new EmployeesSheet();
+workbook.addEmployees(newSheet);
+```
+
+## Working with a Table
+
+Retrieve a table from its sheet using the typed `get<BlockName>()` method, then construct typed `Row` instances and add them to the table:
+
+```typescript
+const table = sheet.getEmployeeTable(); // returns EmployeeTable
+
+const row = new EmployeeRow();
+row.setEmployeeId('E001');
+row.setName('Alice Johnson');
+row.setSalary(95000);
+
+table.addRow(row);
+```
+
+The `addRow` method delegates to the base `Table` class and appends the row to the internal rows array. All three row operations are available with full type safety:
+
+```typescript
+// Add a row
+table.addRow(row);
+
+// Replace an existing row at a given index
+table.replaceRow(0, row);
+
+// Read a row back (returns EmployeeRow, not a plain Row)
+const first = table.getRow(0);
+```
+
+## Reading row data
+
+Use the typed getter methods on `EmployeeRow` to read individual column values. The names are derived from the column names in your schema, converted from `snake_case` to `camelCase`:
+
+```typescript
+const firstRow = table.getRow(0); // returns EmployeeRow
+
+console.log(firstRow.getEmployeeId()); // 'E001'
+console.log(firstRow.getName());       // 'Alice Johnson'
+console.log(firstRow.getSalary());     // 95000
+```
+
+Each getter returns the exact TypeScript type inferred from the JSON Schema. Iterating over all rows follows standard array access through the base `Table` class:
+
+```typescript
+for (let i = 0; i < table.getRowCount(); i++) {
+  const row = table.getRow(i);
+  console.log(row.getEmployeeId(), row.getSalary());
+}
+```
+
+## Working with a List
+
+List classes expose a typed pair of methods for every property defined in the list block. Use `add<PropertyName>()` to append a new item and `valueOf<PropertyName>()` to read the stored value:
+
+```typescript
+// Assuming a ConfigList was generated from a config_list block
+const list = sheet.getConfigList();
+
+list.addKey('api_url');
+list.addValue('https://api.example.com');
+
+console.log(list.valueOfKey());   // 'api_url'
+console.log(list.valueOfValue()); // 'https://api.example.com'
+```
+
+Internally each item is stored as a key-value `Item` object in the base `List` class. The `valueOf<PropertyName>()` method calls `getItem(key)?.getValue()` and casts the result to the inferred TypeScript type.
+
+## Nullable fields
+
+Fields that do not have `null_allowed: No` in the Excel block (or that have a `null` type in the JSON Schema) are generated with nullable TypeScript types. Their setters accept `null` as a valid argument:
+
+```typescript
+// salary was defined without null_allowed: No
+// Generated type: number | null
+row.setSalary(null); // valid
+row.setSalary(95000); // also valid
+```
+
+When reading a nullable field, check for `null` before using the value:
+
+```typescript
+const salary = firstRow.getSalary(); // number | null
+if (salary !== null) {
+  console.log(`Salary: ${salary}`);
+}
+```
+
+## Serialization
+
+Generated workbook, sheet, table, and list classes extend base classes from `@org-quicko/sheet`, which are built to work with `class-transformer`. Use `instanceToPlain` to serialize a workbook instance to a plain JSON-compatible object:
+
+```typescript
+import { instanceToPlain } from 'class-transformer';
+
+const plain = instanceToPlain(workbook);
+const json = JSON.stringify(plain, null, 2);
+```
+
+For deserialization (reconstructing class instances from plain JSON), use `plainToInstance` together with the generated workbook class:
+
+```typescript
+import { plainToInstance } from 'class-transformer';
+
+const parsed = plainToInstance(EmployeesWorkbook, JSON.parse(json));
+const sheet = parsed.getEmployees();
+```
+
+The `@Type` decorators on the generated `sheets` and `blocks` arrays carry discriminator metadata that `class-transformer` uses to instantiate the correct concrete subclass for each entry during deserialization.
+
+<Tip>
+  Make sure `class-transformer` is installed in your project (`npm install
+  class-transformer`). It is a peer dependency of `@org-quicko/sheet` and is
+  not bundled with `@org-quicko/sheet-generator` itself.
+</Tip>

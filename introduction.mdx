@@ -1,0 +1,56 @@
+---
+title: "Sheet Generator: Automate TypeScript Data Model Generation"
+sidebarTitle: "Introduction"
+description: "Sheet Generator is a CLI that converts Excel and JSON data definitions into typed TypeScript classes. Eliminate hand-written models and keep your codebase in sync."
+---
+
+Sheet Generator is a command-line tool that automates the creation of typed TypeScript data models from Excel spreadsheets or JSON data files. Instead of manually writing and maintaining sheet objects, you define your data structures once — in a spreadsheet your team already owns or in a JSON file — and let Sheet Generator produce consistent, decorator-ready TypeScript classes every time.
+
+## How it works
+
+Sheet Generator follows a straightforward three-step pipeline:
+
+1. **Excel or JSON → JSON Schema** — Use `excel-to-schema` or `json-to-schema` to read your data definition and produce a structured JSON Schema file that describes your workbook, sheets, tables, and row fields.
+2. **JSON Schema → TypeScript classes** — Use `schema-to-objects` to read the JSON Schema and emit a full set of typed TypeScript classes: workbooks, sheets, tables, rows, and supporting mixins.
+3. **Import and use** — Import the generated classes directly into your application. No hand-editing required.
+
+<CardGroup cols={2}>
+  <Card title="excel-to-schema" icon="file-excel">
+    Reads an `.xlsx` or `.xls` file (or a directory of files) and generates a
+    JSON Schema that captures every sheet, block, and column definition. Alias:
+    `e2s`.
+  </Card>
+  <Card title="json-to-schema" icon="brackets-curly">
+    Reads a `.json` data file (or a directory of files) and produces the
+    equivalent JSON Schema, giving you a code-first path when you have no
+    spreadsheet. Alias: `j2s`.
+  </Card>
+  <Card title="schema-to-objects" icon="code">
+    Consumes a JSON Schema file (or directory) and emits typed TypeScript
+    classes — workbooks, sheets, tables, rows, and mixins — ready to import
+    into your project. Alias: `s2o`.
+  </Card>
+  <Card title="Batch processing" icon="layer-group">
+    All three commands accept a directory as `--input`, so you can process an
+    entire folder of Excel or JSON files in a single invocation and keep
+    multi-workbook projects in sync with one command.
+  </Card>
+</CardGroup>
+
+## Why use Sheet Generator?
+
+**Eliminates manual model maintenance** — Every time your data structure changes, re-run the generator instead of hunting down every hand-written class that needs updating. The generated output is always derived from a single source of truth.
+
+**Consistency across codebases** — Generated classes follow the same naming conventions and file layout every time. Workbooks, sheets, tables, rows, and mixins are placed in predictable directories, making it easy to navigate generated code in any project.
+
+**Decorator-ready output** — Generated classes are built to work with [`class-transformer`](https://github.com/typestack/class-transformer) and [`class-validator`](https://github.com/typestack/class-validator). Validation constraints defined in your schema (such as `minimum`, `maximum`, `minLength`, `maxLength`, `pattern`, and `enum`) are surfaced as decorators on the generated row classes.
+
+**Batch processing support** — Both the schema-generation commands and `schema-to-objects` accept a directory as input. Nested directory structures are preserved in the output, so large multi-workbook projects are processed in a single command.
+
+<Note>
+  Generated classes extend base classes from the
+  [`@org-quicko/sheet`](https://github.com/org-quicko/sheet-js) package, which
+  is installed automatically as a dependency of `@org-quicko/sheet-generator`.
+  You do not need to install `@org-quicko/sheet` separately, but your project
+  must be able to resolve it at runtime.
+</Note>

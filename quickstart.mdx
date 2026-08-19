@@ -1,47 +1,149 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with Sheet Generator in 5 Minutes"
+sidebarTitle: "Quickstart"
+description: "Follow this end-to-end walkthrough to generate TypeScript classes from an Excel file using excel-to-schema, then schema-to-objects."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
-
-## Prerequisites
-
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
+This quickstart walks you through the complete Sheet Generator pipeline: starting with a plain Excel file, converting it to a JSON Schema, and finally generating ready-to-use TypeScript classes. By the end you will have a working set of typed models you can import directly into your project.
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+
+  <Step title="Install the package">
+    Add Sheet Generator to your project as a dev dependency:
 
     ```bash
-    npm install your-package
+    npm install @org-quicko/sheet-generator
     ```
-  </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+
+    Confirm the install succeeded by checking the version:
 
     ```bash
-    your-cli init
+    excel-to-schema --version
+    # 1.0.0
     ```
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+
+  <Step title="Create an Excel file">
+    Sheet Generator reads Excel files that follow a specific layout. Each worksheet can contain one or more **blocks**. A block begins with a label in cell **A1** using the naming convention `<blockName>_list` or `<blockName>_table`.
+
+    Directly below the block label, a **meta-header row** defines the validation constraints for each column. The supported meta-header columns are:
+
+    | Meta-header   | Purpose                                              |
+    | ------------- | ---------------------------------------------------- |
+    | `null_allowed`| Whether the field can be null (`Yes` / `No`)         |
+    | `type`        | JSON Schema type: `string`, `number`, `boolean`, etc.|
+    | `minimum`     | Minimum numeric value                                |
+    | `maximum`     | Maximum numeric value                                |
+    | `minLength`   | Minimum string length                                |
+    | `maxLength`   | Maximum string length                                |
+    | `pattern`     | Regular expression the value must match              |
+    | `enum`        | Comma-separated list of allowed values               |
+    | `description` | Human-readable description of the field              |
+    | `examples`    | Example values for the field                         |
+
+    Below the meta-header row, each subsequent row defines a **field** (column) in the block.
+
+    For this quickstart, create a file named `employees.xlsx` with a sheet called **Employees** structured as follows:
+
+    **Cell A1:** `employee_table`
+
+    | (meta-header) | `null_allowed` | `type`   |
+    | ------------- | -------------- | -------- |
+    | `employee_id` | No             | string   |
+    | `name`        | No             | string   |
+    | `salary`      |                | number   |
+
+    Save the file — this is the data definition that drives the entire generation pipeline.
+  </Step>
+
+  <Step title="Run excel-to-schema">
+    Convert the Excel file into a JSON Schema:
 
     ```bash
-    your-cli start
+    excel-to-schema --input ./employees.xlsx --output ./schemas
     ```
+
+    The command reads `employees.xlsx`, inspects every sheet and block it contains, and writes a schema file to the output directory:
+
+    ```
+    schemas/
+      employees.schema.json
+    ```
+
+    Open `employees.schema.json` to inspect the generated schema. It describes the workbook structure, the **Employees** sheet, the `employee_table` block, and the three fields with their types and nullability constraints.
   </Step>
+
+  <Step title="Run schema-to-objects">
+    Generate TypeScript classes from the schema:
+
+    ```bash
+    schema-to-objects --input ./schemas --output ./src/generated
+    ```
+
+    The command reads every `.schema.json` file in `./schemas` and emits a set of typed TypeScript classes into `./src/generated`.
+  </Step>
+
+  <Step title="Explore the generated output">
+    After running `schema-to-objects`, your `src/generated` directory will contain the following structure:
+
+    ```
+    src/generated/
+      index.ts
+      workbook/
+        EmployeesWorkbook.ts
+      sheets/
+        employees/
+          EmployeesSheet.ts
+      tables/
+        employee/
+          EmployeeTable.ts
+          EmployeeRow.ts
+      mixins/
+        WorkbookMixin.ts
+        SheetMixin.ts
+        TableMixin.ts
+        ListMixin.ts
+    ```
+
+    Each file is a standalone TypeScript class that extends the appropriate base class from `@org-quicko/sheet`. The `index.ts` barrel file re-exports every generated class so you can import them all from a single path.
+  </Step>
+
+  <Step title="Use the generated classes">
+    Import and use the generated classes in your TypeScript code:
+
+    ```typescript
+    import { EmployeesWorkbook, EmployeeRow } from './src/generated';
+
+    const workbook = new EmployeesWorkbook();
+    const sheet = workbook.getEmployees();
+
+    const row = new EmployeeRow();
+    row.setEmployeeId('E001');
+    row.setName('Alice');
+    row.setSalary(95000);
+
+    sheet.getEmployeeTable().addRow(row);
+    ```
+
+    The generated classes provide strongly-typed getters and setters for every field defined in the Excel block. Your IDE will offer full autocomplete and type-checking across the entire workbook hierarchy.
+  </Step>
+
 </Steps>
 
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+<Note>
+  This quickstart covers the Excel-first workflow. Sheet Generator also supports
+  a **JSON-first workflow** (using `json-to-schema`) and more advanced use cases
+  such as multi-workbook batch processing. See the Guides section for detailed
+  walkthroughs of each approach.
+</Note>
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
-</Tip>
+<CardGroup cols={2}>
+  <Card title="Excel Workflow" icon="file-excel" href="guides/excel-workflow">
+    Deep-dive into the `excel-to-schema` command, block layout conventions, and
+    advanced validation options.
+  </Card>
+  <Card title="JSON Workflow" icon="brackets-curly" href="guides/json-workflow">
+    Learn how to use `json-to-schema` to generate schemas from structured JSON
+    data files without a spreadsheet.
+  </Card>
+</CardGroup>

@@ -1,0 +1,79 @@
+---
+title: "Installing Sheet Generator via npm"
+sidebarTitle: "Installation"
+description: "Install @org-quicko/sheet-generator globally or as a dev dependency. Requires Node.js v20 or higher. Includes three CLI commands and a programmatic API."
+---
+
+Installing `@org-quicko/sheet-generator` gives you three CLI binaries — `excel-to-schema`, `json-to-schema`, and `schema-to-objects` — as well as a programmatic API that exposes the same generator utilities for use inside your own Node.js scripts.
+
+## Prerequisites
+
+Before installing, make sure your environment meets the following requirement:
+
+| Requirement | Minimum version |
+| ----------- | --------------- |
+| Node.js     | v20.0.0         |
+
+## Install
+
+Choose the installation style that fits your workflow. Install it locally as a dev dependency when you want the generator pinned to your project, or globally when you want the commands available system-wide.
+
+<CodeGroup>
+
+```bash npm (local)
+npm install @org-quicko/sheet-generator
+```
+
+```bash npm (global)
+npm install -g @org-quicko/sheet-generator
+```
+
+```bash yarn
+yarn add @org-quicko/sheet-generator
+```
+
+```bash pnpm
+pnpm add @org-quicko/sheet-generator
+```
+
+</CodeGroup>
+
+## Available commands
+
+After installation, the following CLI binaries are available:
+
+| Command            | Alias | Description                                              |
+| ------------------ | ----- | -------------------------------------------------------- |
+| `excel-to-schema`  | `e2s` | Generate a JSON Schema from an Excel file or directory   |
+| `json-to-schema`   | `j2s` | Generate a JSON Schema from a JSON file or directory     |
+| `schema-to-objects`| `s2o` | Generate TypeScript classes from a JSON Schema file or directory |
+
+## Verify the installation
+
+Run the version flag on any of the binaries to confirm the install succeeded:
+
+```bash
+excel-to-schema --version
+# 1.0.0
+```
+
+## Setting up a generate script
+
+The most common setup is to add a `generate` script to your `package.json` so that you can regenerate TypeScript classes with a single `npm run generate` call:
+
+```json
+{
+  "scripts": {
+    "generate": "schema-to-objects --input ./schemas --output ./src/generated"
+  }
+}
+```
+
+Replace `./schemas` with the directory that contains your `.schema.json` files and `./src/generated` with the destination where you want the TypeScript classes written. The output directory is created automatically if it does not exist.
+
+<Tip>
+  Add the `generate` script as a step in your build pipeline — for example,
+  before your `tsc` compilation step — so that your TypeScript classes are
+  always regenerated from the latest schema before the compiler runs. This
+  prevents stale generated code from making it into a build artifact.
+</Tip>

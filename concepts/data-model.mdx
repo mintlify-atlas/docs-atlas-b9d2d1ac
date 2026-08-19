@@ -1,0 +1,146 @@
+---
+title: "The Workbook Data Model: Sheets, Blocks, and Fields"
+sidebarTitle: "Data Model"
+description: "Sheet Generator uses a hierarchical Workbook → Sheet → Block model. Learn how workbooks, sheets, table blocks, and list blocks map to TypeScript classes."
+---
+
+Sheet Generator organizes all data around a four-level hierarchy: a **Workbook** contains one or more **Sheets**, each Sheet contains one or more **Blocks**, and each Block holds either tabular rows or key-value list items. This hierarchy maps directly to what you see in a spreadsheet — a file (workbook) with multiple tabs (sheets), each tab containing one or more distinct data regions (blocks). Understanding this model is the foundation for reading both the JSON input format and the TypeScript classes that the generator produces.
+
+## The Four-Level Hierarchy
+
+<Steps>
+  <Step title="Workbook">
+    The root container. Represents the entire spreadsheet file or data set and holds a collection of sheets. Every workbook has a `name` (used to derive the class name) and an `@entity` discriminator value of `"workbook"`.
+  </Step>
+  <Step title="Sheet">
+    A named tab within the workbook. Each sheet holds a collection of blocks and corresponds to a single `<SheetName>Sheet` TypeScript class. The `@entity` discriminator value is `"sheet"`.
+  </Step>
+  <Step title="Block">
+    A named data region within a sheet. A block is either a **table** (columnar rows) or a **list** (key-value items). The `@entity` discriminator is `"table"` or `"list"` respectively.
+  </Step>
+  <Step title="Row / Item">
+    The smallest unit of data. Table blocks contain **rows** (fixed-width arrays), while list blocks contain **items** (key-value pairs). Each becomes a typed accessor method on the generated Row or List class.
+  </Step>
+</Steps>
+
+## TypeScript Interfaces
+
+The three bean interfaces define the exact shape expected by the generator. They are the contracts between your JSON input, the JSON Schema intermediate representation, and the generated classes.
+
+```typescript
+// Workbook.ts
+import { Sheet } from './Sheet';
+
+export interface Workbook {
+    name: string;
+    '@entity': string;
+    sheets: Sheet[];
+}
+```
+
+```typescript
+// Sheet.ts
+import { Block } from './Block';
+
+export interface Sheet {
+    name: string;
+    '@entity': string;
+    blocks: Block[];
+}
+```
+
+```typescript
+// Block.ts
+import { JSONArray } from '@org-quicko/core';
+
+export interface Block {
+    name: string;
+    '@entity': string;
+    header?: string[];   // table blocks only — column name array
+    rows?: JSONArray;    // table blocks only — array of row arrays
+    items?: JSONArray;   // list blocks only — array of key-value objects
+}
+```
+
+## Table Blocks vs List Blocks
+
+The `Block` interface supports two distinct shapes, distinguished by the `@entity` field and by the naming convention of the block's `name` field.
+
+<CardGroup cols={2}>
+  <Card title="Table Block" icon="table">
+    **`@entity`: `"table"`** — identified by a block name ending in `_table` (e.g. `employee_table`).
+
+    - **`header`**: an array of column names such as `["employee_id", "name", "salary"]`.
+    - **`rows`**: an array of fixed-width arrays, one per data row: `[["E001", "Alice", 95000], ...]`.
+
+    Generates a `<BlockName>Table` class and a `<BlockName>Row` class with typed getter/setter pairs for each column.
+  </Card>
+  <Card title="List Block" icon="list">
+    **`@entity`: `"list"`** — identified by a block name ending in `_list` (e.g. `config_list`).
+
+    - **`items`**: an array of key-value objects such as `[{"key": "timeout", "value": 30}]`.
+
+    Generates a single `<BlockName>List` class with typed `add<Key>` and `valueOf<Key>` accessor methods.
+  </Card>
+</CardGroup>
+
+## The `@entity` Discriminator
+
+Every level of the hierarchy carries an `@entity` property. The generator uses this discriminator to determine which TypeScript class to instantiate during deserialization and which code path to follow during generation:
+
+| Level    | `@entity` value |
+|----------|-----------------|
+| Workbook | `"workbook"`    |
+| Sheet    | `"sheet"`       |
+| Table    | `"table"`       |
+| List     | `"list"`        |
+
+The generated classes use `class-transformer`'s `@Type` decorator with a `discriminator` configuration that reads the `name` property at each level — so `sheets`, `blocks`, and other nested arrays are always deserialized to the correct concrete subclass.
+
+## Naming Conventions
+
+Block names drive the class names produced by the generator:
+
+| Block name        | Generated classes                         |
+|-------------------|-------------------------------------------|
+| `employee_table`  | `EmployeeTable` + `EmployeeRow`           |
+| `config_list`     | `ConfigList`                              |
+| `line_items_table`| `LineItemsTable` + `LineItemsRow`         |
+
+Sheet names and the root workbook name follow the same pattern — `snake_case` names are converted to `PascalCase`, then suffixed with `Sheet` or `Workbook` respectively.
+
+<Tip>
+  The generator prevents duplicate suffixes. If your block is already named `employeeTable`, the sanitizer ensures the class is still `EmployeeTable` (not `EmployeeTableTable`).
+</Tip>
+
+## Concrete JSON Example
+
+Below is a complete minimal workbook JSON document. This is the format consumed by `excel-to-schema` (when producing intermediate JSON from an Excel file) or supplied directly to `schema-to-objects` via a hand-authored JSON Schema.
+
+```json
+{
+  "name": "employees",
+  "@entity": "workbook",
+  "sheets": [
+    {
+      "name": "Employees",
+      "@entity": "sheet",
+      "blocks": [
+        {
+          "name": "employee_table",
+          "@entity": "table",
+          "header": ["employee_id", "name", "salary"],
+          "rows": [
+            ["E001", "Alice", 95000],
+            ["E002", "Bob", 82000]
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+<Note>
+  The `name` at each level is used as an enum value in the generated JSON Schema, ensuring that deserialized documents are validated against the exact workbook structure you defined. Renaming a sheet or block requires re-running the generator.
+</Note>

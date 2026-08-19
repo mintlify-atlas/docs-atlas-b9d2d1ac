@@ -1,0 +1,162 @@
+---
+title: "Generate JSON Schema from JSON Workbook Data"
+sidebarTitle: "JSON Workflow"
+description: "Use json-to-schema to convert an existing JSON workbook object into a JSON Schema, with automatic type inference for table columns and list item properties."
+---
+
+The `json-to-schema` command (alias `j2s`) offers a code-first path to schema generation. If you already have your data in the Sheet Generator workbook JSON format — or if you prefer to define data structures in JSON rather than in a spreadsheet — this command converts that workbook object directly into a JSON Schema file. The output is identical in structure to what `excel-to-schema` produces, making it a drop-in for the next step in the pipeline: `schema-to-objects`.
+
+Use this workflow when your data definitions already live in version-controlled JSON files, when you want to generate schemas programmatically, or when your team prefers a text-based source of truth over a spreadsheet.
+
+## Required JSON input structure
+
+The input file must be a valid `Workbook` JSON object. The top level and every nested entity require a `name` string and an `@entity` discriminator string. The full required shape is:
+
+```
+Workbook
+  name        string           — workbook name
+  @entity     "workbook"
+  sheets      Sheet[]
+    name      string           — sheet name
+    @entity   "sheet"
+    blocks    Block[]
+              — each block is either a table or a list:
+
+      Table block:
+        name      string       — block name (conventionally ends in _table)
+        @entity   "table"
+        header    string[]     — ordered column names
+        rows      array[][]   — each row is an array of values, aligned to header
+
+      List block:
+        name      string       — block name (conventionally ends in _list)
+        @entity   "list"
+        items     object[]    — each item is a single-key object { key: value }
+```
+
+The `name` fields at the workbook, sheet, and block level become the `enum` constraints in the generated schema, which in turn drive the class names produced by `schema-to-objects`.
+
+## Example input file
+
+```json
+{
+  "name": "inventory",
+  "@entity": "workbook",
+  "sheets": [
+    {
+      "name": "Products",
+      "@entity": "sheet",
+      "blocks": [
+        {
+          "name": "product_table",
+          "@entity": "table",
+          "header": ["product_id", "name", "price", "in_stock"],
+          "rows": [
+            ["P001", "Widget", 9.99, true],
+            ["P002", "Gadget", 24.99, null]
+          ]
+        },
+        {
+          "name": "category_list",
+          "@entity": "list",
+          "items": [
+            { "category_id": "CAT1" },
+            { "name": "Electronics" }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+## Type inference rules
+
+Because JSON data carries actual values rather than explicit type declarations, the generator infers JSON Schema types from the sample data.
+
+### Table blocks
+
+For each column, the generator scans every row value and collects the unique JavaScript types it encounters, mapping them to JSON Schema type names:
+
+| JavaScript type | JSON Schema type |
+|---|---|
+| `string` | `"string"` |
+| `number` | `"number"` |
+| `boolean` | `"boolean"` |
+| `null` | `"null"` |
+| plain object | `"object"` |
+| array | `"array"` |
+
+- **Single type** — if all non-null values in a column share one type, the column schema is `{ "type": "string" }` (or whichever type was found).
+- **Multiple types** — if more than one type appears (e.g. a mix of `"number"` and `"null"`), the column schema is `{ "type": ["number", "null"] }`.
+- **No values** — if a column has no data, the column schema falls back to `{ "type": "null" }`.
+
+### List blocks
+
+For list blocks the generator reads the first entry's value for each key to determine its type. Because each item in a list block is a single-key object, the key becomes the property name and the inferred type of the value becomes the property schema.
+
+## Running the command
+
+### Single file
+
+```bash
+json-to-schema --input ./data/inventory.json --output ./schemas
+# or using the alias:
+j2s --input ./data/inventory.json --output ./schemas
+```
+
+The output file is written to `./schemas/inventory.schema.json`.
+
+### Batch mode — directory input
+
+```bash
+json-to-schema --input ./data --output ./schemas
+```
+
+When `--input` is a directory, the command processes every `.json` file found recursively. Non-JSON files are skipped. The output directory structure mirrors the input structure, so `./data/warehouse/inventory.json` produces `./schemas/warehouse/inventory.schema.json`.
+
+## Block deduplication
+
+If the same block definition (identical name, entity type, header, and inferred column types) appears in more than one sheet, the generator extracts it to a top-level `definitions` section and replaces each occurrence with a `$ref` pointer:
+
+```json
+{
+  "definitions": {
+    "product_table_12345": { ... }
+  },
+  "properties": {
+    "sheets": {
+      "items": {
+        "oneOf": [
+          {
+            "properties": {
+              "blocks": {
+                "items": {
+                  "oneOf": [
+                    { "$ref": "#/definitions/product_table_12345" }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+```
+
+The definition name is constructed from the block's `name` value and a numeric hash of the canonical schema content, ensuring uniqueness even when two blocks share the same name but differ in structure.
+
+<Note>
+  The JSON input must already conform to the Workbook structure described above,
+  including the `@entity` discriminator fields. If your data is in a custom
+  format, convert it to the Workbook structure first — or use
+  `excel-to-schema` instead, which handles its own parsing from the spreadsheet
+  layout.
+</Note>
+
+<Card title="json-to-schema reference" icon="terminal" href="/reference/json-to-schema">
+  Full flag reference for the `json-to-schema` command, including `--input`
+  and `--output` option details.
+</Card>

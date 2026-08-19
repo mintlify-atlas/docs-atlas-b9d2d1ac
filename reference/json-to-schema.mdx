@@ -1,0 +1,95 @@
+---
+title: "json-to-schema CLI Command Reference"
+sidebarTitle: "json-to-schema"
+description: "json-to-schema (alias: j2s) converts JSON workbook data into a JSON Schema with type inference. Accepts a single .json file or a directory. Flags: --input, --output."
+---
+
+The `json-to-schema` command reads one or more JSON files that represent Workbook objects and generates a corresponding JSON Schema file for each one. Types are inferred automatically from the data values: all rows in a column are scanned for table blocks, and the first occurrence of each key is used for list blocks. Blocks that are identical across multiple sheets are deduplicated into a top-level `definitions` section and referenced via `$ref`. Use the produced `.schema.json` files as input to [`schema-to-objects`](/reference/schema-to-objects) to generate typed TypeScript classes.
+
+## Synopsis
+
+```
+json-to-schema --input <path> --output <path>
+j2s --input <path> --output <path>
+```
+
+## Flags
+
+<ParamField query="-i, --input" type="string" required>
+  Path to a JSON file or a directory containing JSON files. Each JSON file must be a valid Workbook object (see [Workbook structure](/concepts/data-model)).
+</ParamField>
+
+<ParamField query="-o, --output" type="string" required>
+  Path to the output directory for generated `.schema.json` files. The directory is created automatically (including any missing parent directories) if it does not already exist.
+</ParamField>
+
+<ParamField query="--version" type="boolean">
+  Print the version number (`1.0.0`) and exit.
+</ParamField>
+
+<ParamField query="--help" type="boolean">
+  Print usage information and exit.
+</ParamField>
+
+## Output
+
+For each input file `<name>.json`, the command writes `<name>.schema.json` to the output directory. When processing a directory, the subdirectory structure of the input is mirrored inside the output directory.
+
+```
+data/
+  inventory.json    →  schemas/inventory.schema.json
+  hr/staff.json     →  schemas/hr/staff.schema.json
+```
+
+## Type Inference
+
+Types are derived from the runtime values in your JSON data:
+
+- **Table blocks** — for each column, every row value is inspected and the set of unique JSON Schema types is collected. If a column contains only one type, a simple `{ "type": "..." }` schema is used. If multiple types are found (e.g. `"string"` and `"null"`), an array of types is emitted: `{ "type": ["string", "null"] }`.
+- **List blocks** — the type of the value for each key is determined from its first occurrence in the `items` array.
+
+Supported inferred types are `string`, `number`, `boolean`, `array`, `object`, and `null`.
+
+## Block Deduplication
+
+When the same block definition appears in more than one sheet (identified by a canonical JSON comparison), the repeated definition is extracted into the schema's top-level `definitions` object and replaced with a `$ref` pointer. This keeps the generated schema concise and avoids redundancy.
+
+```json
+{
+  "$ref": "#/definitions/address_table_12345"
+}
+```
+
+## Examples
+
+<CodeGroup>
+
+```bash Single file
+json-to-schema --input ./data/inventory.json --output ./schemas
+```
+
+```bash Using alias and directory input
+j2s -i ./data --output ./schemas
+```
+
+</CodeGroup>
+
+## Error Behavior
+
+- **Input path not found** — prints an error message to `stderr` and exits with code `1`.
+- **Non-`.json` file in a directory** — logs an error for that file and skips it; processing continues.
+- **Invalid JSON or missing `sheets` property** — logs an error for that file and continues with the rest of the batch. A failure on one file does not halt the overall run.
+
+## Notes
+
+<Note>
+  The input JSON file must conform to the Workbook object structure. The top-level object must include:
+
+  - `name` — a string identifier for the workbook.
+  - `@entity` — the string `"workbook"`.
+  - `sheets` — a non-empty array of Sheet objects, each containing a `name`, `@entity`, and `blocks` array.
+
+  Each block must include `name`, `@entity` (`"table"` or `"list"`), and either `header` + `rows` (for tables) or `items` (for lists).
+
+  See [Data Model concepts](/concepts/data-model) for the full object specification.
+</Note>

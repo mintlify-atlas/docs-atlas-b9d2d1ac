@@ -1,0 +1,120 @@
+---
+title: "JsonToSchemaGeneratorUtil API Reference"
+sidebarTitle: "JsonToSchemaGeneratorUtil"
+description: "JsonToSchemaGeneratorUtil.generate() accepts a Workbook object and returns a JSON Schema with inferred column types and automatic block deduplication."
+---
+
+`JsonToSchemaGeneratorUtil` converts an in-memory `Workbook` object — structured as a set of named sheets containing typed blocks — into a JSON Schema draft-07 document. Column types are inferred by inspecting the actual JavaScript values found in each row, and repeated block definitions across sheets are automatically deduplicated into a `definitions` section with `$ref` pointers.
+
+## Import
+
+```typescript
+import { JsonToSchemaGeneratorUtil } from '@org-quicko/sheet-generator';
+import type { Workbook } from '@org-quicko/sheet-generator';
+```
+
+## Method
+
+### `generate(data)`
+
+Processes every sheet and block in the workbook, infers column types from row data, builds the JSON Schema hierarchy, deduplicates repeated block schemas, and returns the result.
+
+```typescript
+JsonToSchemaGeneratorUtil.generate(data: Workbook): Record<string, any>
+```
+
+<ParamField path="data" type="Workbook" required>
+  A `Workbook` object with the following required shape:
+
+  - `name` — the workbook identifier (becomes the `name` enum value in the schema)
+  - `'@entity'` — should be `"workbook"`
+  - `sheets` — a non-empty array of `Sheet` objects; each sheet must have at least one block
+
+  Each `Block` within a sheet must have `'@entity'` set to `"table"` or `"list"`. Table blocks additionally require `header` (column names) and `rows` (array of value arrays). List blocks require `items` (array of key/value objects).
+</ParamField>
+
+**Returns:** `Record<string, any>` — A JSON Schema draft-07 object. The structure mirrors the `ExcelToSchemaGeneratorUtil` output: a top-level workbook object with `sheets.items.oneOf` entries per sheet, each containing `blocks.items.oneOf` entries per block.
+
+**Throws:**
+- `Error("Invalid data: No sheets found.")` if `data.sheets` is absent or empty.
+- `Error('Invalid data: No blocks found in sheet "<name>".')` if any sheet has an empty `blocks` array.
+
+## Type Inference for Table Blocks
+
+For each column in a `table` block, the utility inspects every row value at that column index and collects the unique JavaScript types encountered. The mapping to JSON Schema types is:
+
+| JavaScript type | JSON Schema type |
+|---|---|
+| `null` | `"null"` |
+| `boolean` | `"boolean"` |
+| `number` | `"number"` |
+| `Array` | `"array"` |
+| `object` | `"object"` |
+| `string` | `"string"` |
+
+- If only one type is found, the column schema is `{ "type": "<single-type>" }`.
+- If multiple types are found (e.g., `string` and `null`), the column schema is `{ "type": ["string", "null"] }`.
+- If no rows exist or all values are `undefined`, the column schema defaults to `{ "type": "null" }`.
+
+For `list` blocks, the type of each property is inferred from the first item's value using the same mapping. If the value is `null`, the type falls back to `"string"`.
+
+## Block Deduplication
+
+After building the schema, `generate()` compares all block schemas across all sheets by their canonical JSON string. Any block whose schema appears more than once is:
+
+1. Assigned a definition key of the form `<blockName>_<hash>` (where `<hash>` is a numeric checksum of the canonical JSON).
+2. Added to the top-level `definitions` map under that key.
+3. Replaced at every occurrence site with `{ "$ref": "#/definitions/<blockName>_<hash>" }`.
+
+This is the same deduplication approach used by `ExcelToSchemaGeneratorUtil`, though the definition key format differs slightly (the Excel util uses only the block name; the JSON util appends a hash to guarantee uniqueness).
+
+## Example
+
+```typescript
+import { JsonToSchemaGeneratorUtil } from '@org-quicko/sheet-generator';
+
+const data = {
+  name: 'inventory',
+  '@entity': 'workbook',
+  sheets: [
+    {
+      name: 'Products',
+      '@entity': 'sheet',
+      blocks: [
+        {
+          name: 'product_table',
+          '@entity': 'table',
+          header: ['id', 'name', 'price'],
+          rows: [
+            ['P001', 'Widget', 9.99],
+            ['P002', 'Gadget', null]
+          ]
+        }
+      ]
+    }
+  ]
+};
+
+const schema = JsonToSchemaGeneratorUtil.generate(data);
+console.log(JSON.stringify(schema, null, 2));
+// {
+//   "$schema": "http://json-schema.org/draft-07/schema#",
+//   "type": "object",
+//   "properties": {
+//     "name": { "type": "string", "enum": ["inventory"] },
+//     "@entity": { "type": "string", "enum": ["workbook"] },
+//     "sheets": { "type": "array", "items": { "oneOf": [ ... ] } }
+//   },
+//   "required": ["name", "@entity", "sheets"]
+// }
+```
+
+In the generated schema for `product_table`:
+
+- `id` column → `{ "type": "string" }` (all values are strings)
+- `name` column → `{ "type": "string" }`
+- `price` column → `{ "type": ["number", "null"] }` (contains both `9.99` and `null`)
+
+<Tip>
+  The output schema from `JsonToSchemaGeneratorUtil.generate()` is compatible with `ObjectGeneratorUtil.generate()` — you can pass it directly to the code generation step to produce TypeScript classes from your JSON data.
+</Tip>

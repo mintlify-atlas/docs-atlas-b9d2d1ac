@@ -1,0 +1,96 @@
+---
+title: "Programmatic API Overview for Sheet Generator"
+sidebarTitle: "API Overview"
+description: "Import Sheet Generator utilities directly into your TypeScript build scripts. All three pipeline stages — Excel→Schema, JSON→Schema, Schema→Objects — have programmatic equivalents."
+---
+
+The `@org-quicko/sheet-generator` package exposes its entire internals through a single `index.ts` barrel that re-exports every command, bean interface, and utility class. This means you can drive the full generation pipeline — reading Excel files, converting JSON data, and emitting typed TypeScript classes — from any Node.js build script, custom generator, or CI pipeline without ever invoking the CLI.
+
+## Installation
+
+```bash
+npm install @org-quicko/sheet-generator
+```
+
+## Main Exports
+
+All utilities are available as named exports from the package root:
+
+```typescript
+import {
+  ExcelToSchemaGeneratorUtil,
+  JsonToSchemaGeneratorUtil,
+  ObjectGeneratorUtil,
+  GeneratorUtil,
+  FileUtil,
+  SchemaRefResolverUtil,
+  WorkbookGeneratorUtil,
+  SheetGeneratorUtil,
+  TableGeneratorUtil,
+  ListGeneratorUtil,
+  MixinGeneratorUtil,
+} from '@org-quicko/sheet-generator';
+```
+
+The bean interfaces (`Workbook`, `Sheet`, `Block`, `JsonSchema`) are also re-exported and can be imported with `import type` for type-only usage.
+
+## Detailed References
+
+<CardGroup cols={2}>
+  <Card
+    title="ExcelToSchemaGeneratorUtil"
+    icon="file-excel"
+    href="/reference/excel-to-schema-util"
+  >
+    Read an `.xlsx` file and produce a JSON Schema draft-07 object with typed field constraints and automatic block deduplication.
+  </Card>
+  <Card
+    title="JsonToSchemaGeneratorUtil"
+    icon="brackets-curly"
+    href="/reference/json-to-schema-util"
+  >
+    Accept a `Workbook` object and produce a JSON Schema with inferred column types and `$ref`-based deduplication.
+  </Card>
+  <Card
+    title="ObjectGeneratorUtil"
+    icon="code"
+    href="/reference/object-generator-util"
+  >
+    Turn a JSON Schema into a full set of typed TypeScript classes — Workbook, Sheet, Table, List, Row, and Mixin files.
+  </Card>
+  <Card
+    title="Data Model Interfaces"
+    icon="shapes"
+    href="/reference/data-model-interfaces"
+  >
+    `Workbook`, `Sheet`, `Block`, and `JsonSchema` — the core TypeScript interfaces used as inputs and outputs throughout the API.
+  </Card>
+</CardGroup>
+
+## Quick Example: All Three Stages
+
+The snippet below shows how to chain all three pipeline stages programmatically in a single script:
+
+```typescript
+import {
+  ExcelToSchemaGeneratorUtil,
+  ObjectGeneratorUtil,
+  FileUtil,
+} from '@org-quicko/sheet-generator';
+import * as fs from 'fs';
+
+// Stage 1: Excel → JSON Schema
+const schema = ExcelToSchemaGeneratorUtil.generate('./data/employees.xlsx');
+
+// Stage 2: Write schema to disk (use fs or FileUtil)
+fs.writeFileSync('./schemas/employees.schema.json', JSON.stringify(schema, null, 2));
+
+// Stage 3: JSON Schema → TypeScript classes
+ObjectGeneratorUtil.generate(schema, './src/generated');
+```
+
+After running this script, `./src/generated` will contain subdirectories for `workbook/`, `sheets/`, `tables/`, `lists/`, and `mixins/`, each populated with fully typed TypeScript source files, along with a root `index.ts` that re-exports everything.
+
+<Note>
+  `WorkbookGeneratorUtil`, `SheetGeneratorUtil`, `TableGeneratorUtil`, `ListGeneratorUtil`, and `MixinGeneratorUtil` are lower-level utilities called internally by `ObjectGeneratorUtil`. Most users only need `ObjectGeneratorUtil.generate()`. The sub-generators are exported for advanced scenarios where you need fine-grained control over which files are written or how class names are resolved.
+</Note>

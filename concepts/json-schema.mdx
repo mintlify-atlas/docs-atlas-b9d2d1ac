@@ -1,0 +1,190 @@
+---
+title: "JSON Schema as the Intermediate Representation"
+sidebarTitle: "JSON Schema"
+description: "Sheet Generator uses JSON Schema draft-07 as an intermediate format between your data definitions and generated TypeScript. Understand the schema structure and $ref deduplication."
+---
+
+Rather than generating TypeScript classes directly from a spreadsheet in a single pass, Sheet Generator uses **JSON Schema draft-07** as a stable, human-readable intermediate representation. This design separates two concerns: (1) inferring structure and types from your data source, and (2) producing code from a well-defined contract. The schema file is a first-class artifact — you can inspect it, commit it to version control, and hand-edit it to adjust types or constraints before running `schema-to-objects`. The schema is written to `<inputBasename>.schema.json` alongside your input file.
+
+## Schema Structure Overview
+
+The generated schema mirrors the [Workbook → Sheet → Block hierarchy](/concepts/data-model) but expresses it with JSON Schema validation keywords. Each level uses `enum` to pin the `name` and `@entity` values, and `oneOf` arrays to enumerate all valid sheet or block variants.
+
+<Steps>
+  <Step title="Root (Workbook)">
+    A JSON Schema `object` with `name` (single-value `enum`), `@entity` (fixed to `"workbook"`), and a `sheets` array whose `items` uses `oneOf` — one entry per sheet in the workbook.
+  </Step>
+  <Step title="Sheet">
+    Each `oneOf` entry under `sheets.items` is an `object` with `name`, `@entity` (fixed to `"sheet"`), and a `blocks` array whose `items` uses `oneOf` — one entry per block in that sheet.
+  </Step>
+  <Step title="Table Block">
+    An `object` with `name`, `@entity` (fixed to `"table"`), a fixed-length `header` array (each item is an `enum` with the column name), and a `rows` array whose `items` is a fixed-width array with per-column type constraints via a tuple `items` schema.
+  </Step>
+  <Step title="List Block">
+    An `object` with `name`, `@entity` (fixed to `"list"`), and an `items` array whose element schema has a `properties` map — one entry per key-value field with its inferred type.
+  </Step>
+</Steps>
+
+## Example Generated Schema
+
+The following schema corresponds to the `employees` workbook from the [Data Model](/concepts/data-model) page, with a single `Employees` sheet containing one `employee_table` block.
+
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "name": { "type": "string", "enum": ["employees"] },
+    "@entity": { "type": "string", "enum": ["workbook"] },
+    "sheets": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "enum": ["Employees"] },
+              "@entity": { "type": "string", "enum": ["sheet"] },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": { "type": "string", "enum": ["employee_table"] },
+                        "@entity": { "type": "string", "enum": ["table"] },
+                        "header": {
+                          "type": "array",
+                          "items": [
+                            { "type": "string", "enum": ["employee_id"] },
+                            { "type": "string", "enum": ["name"] },
+                            { "type": "string", "enum": ["salary"] }
+                          ],
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": [
+                              { "type": "string" },
+                              { "type": "string" },
+                              { "type": "number" }
+                            ]
+                          }
+                        }
+                      },
+                      "required": ["name", "@entity", "header", "rows"]
+                    }
+                  ]
+                }
+              }
+            },
+            "required": ["name", "@entity", "blocks"]
+          }
+        ]
+      }
+    }
+  },
+  "required": ["name", "@entity", "sheets"]
+}
+```
+
+<Tip>
+  The `header` array uses a tuple schema with `minItems` and `maxItems` equal to the column count. This means the schema validator will reject a document that has the wrong number of columns — not just wrong types.
+</Tip>
+
+## Field Validation in Excel-Sourced Schemas
+
+When you run `excel-to-schema` on a spreadsheet that includes a validation configuration sheet, each column's constraints are translated directly into JSON Schema keywords on the corresponding `rows.items.items[n]` entry.
+
+| Spreadsheet column | JSON Schema keyword     | Notes                                         |
+|--------------------|-------------------------|-----------------------------------------------|
+| `null_allowed`     | `type: ["string", "null"]` | Appends `"null"` to the type array            |
+| `type`             | `type`                  | Maps to `string`, `number`, `boolean`, etc.   |
+| `minimum`          | `minimum`               | Numeric lower bound                           |
+| `maximum`          | `maximum`               | Numeric upper bound                           |
+| `minLength`        | `minLength`             | String minimum length                         |
+| `maxLength`        | `maxLength`             | String maximum length                         |
+| `pattern`          | `pattern`               | Regular expression constraint                 |
+| `enum`             | `enum`                  | Allowed values list                           |
+| `description`      | `description`           | Human-readable annotation                     |
+| `examples`         | `examples`              | Example values array                          |
+
+The `type` value from the spreadsheet also drives the TypeScript type in the generated Row class. The full mapping used internally is:
+
+| JSON Schema type | TypeScript type |
+|-----------------|-----------------|
+| `integer`       | `number`        |
+| `number`        | `number`        |
+| `epoch`         | `number`        |
+| `long`          | `number`        |
+| `string`        | `string`        |
+| `boolean`       | `boolean`       |
+| `object`        | `JSONObject`    |
+| `array`         | `JSONArray`     |
+| `null`          | `null`          |
+
+## Block Deduplication with `$ref`
+
+When the same block structure appears in more than one sheet (for example, an `address_table` shared across a `Customers` sheet and a `Suppliers` sheet), the generator extracts the block schema into a top-level `definitions` entry and replaces each inline occurrence with a `$ref` pointer. This keeps the schema DRY and signals to `schema-to-objects` that the block class should be placed in a `common/` subdirectory.
+
+**Inline reference in a sheet's `blocks.items.oneOf`:**
+
+```json
+{ "$ref": "#/definitions/address_table" }
+```
+
+**Corresponding `definitions` entry at the schema root:**
+
+```json
+{
+  "definitions": {
+    "address_table": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "enum": ["address_table"] },
+        "@entity": { "type": "string", "enum": ["table"] },
+        "header": {
+          "type": "array",
+          "items": [
+            { "type": "string", "enum": ["street"] },
+            { "type": "string", "enum": ["city"] },
+            { "type": "string", "enum": ["postal_code"] }
+          ],
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": [
+              { "type": "string" },
+              { "type": "string" },
+              { "type": "string" }
+            ]
+          }
+        }
+      },
+      "required": ["name", "@entity", "header", "rows"]
+    }
+  }
+}
+```
+
+The `SchemaRefResolverUtil` inside the generator resolves all `$ref` pointers before code generation, so shared blocks produce a single set of class files under `tables/common/<block-name>/` or `lists/common/<block-name>/`.
+
+## Editing the Schema File
+
+The schema file is the bridge between your data and your code. Because it is plain JSON, you can:
+
+- **Tighten types**: change an inferred `"type": "string"` to `"type": "number"` for a column that was empty in the sample data.
+- **Add constraints**: insert `"minimum"`, `"maxLength"`, or `"pattern"` keywords to drive runtime validation in the generated classes.
+- **Rename blocks or sheets**: update the `enum` values at the relevant level — then re-run `schema-to-objects` to regenerate classes.
+
+<Note>
+  The schema file is named `<inputBasename>.schema.json`. If your input is `employees.xlsx`, the schema is `employees.schema.json`. Pass this file directly to `schema-to-objects` when you are ready to generate TypeScript code.
+</Note>
